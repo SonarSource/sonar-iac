@@ -37,13 +37,38 @@ class DirectoryCopySourceCheckTest {
   }
 
   @Test
-  void shouldNotRaiseOnIntermediateStageForCopyInstruction() {
+  void shouldRaiseOnlyOnStagesOfFinalImageForCopyInstruction() {
     DockerVerifier.verify("DirectoryCopySourceCheck/Dockerfile_copy_multistage", new DirectoryCopySourceCheck());
   }
 
   @Test
-  void shouldNotRaiseOnIntermediateStageForAddInstruction() {
+  void shouldRaiseOnlyOnStagesOfFinalImageForAddInstruction() {
     DockerVerifier.verify("DirectoryCopySourceCheck/Dockerfile_add_multistage", new DirectoryCopySourceCheck());
+  }
+
+  @Test
+  void shouldRaiseOnStagesOfFinalImageWhenStageNamesDifferInCase() {
+    DockerVerifier.verify("DirectoryCopySourceCheck/Dockerfile_copy_multistage_stage_name_case", new DirectoryCopySourceCheck());
+  }
+
+  @Test
+  void shouldNotRaiseOnStageWhenFinalStageIsBuiltFromPartlyResolvedImageName() {
+    DockerVerifier.verifyNoIssue("DirectoryCopySourceCheck/Dockerfile_copy_multistage_partly_resolved_base", new DirectoryCopySourceCheck());
+  }
+
+  @Test
+  void shouldRaiseWhenCopyFromTakesWholeFilesystemOfStageOrImage() {
+    DockerVerifier.verify("DirectoryCopySourceCheck/Dockerfile_copy_from", new DirectoryCopySourceCheck());
+  }
+
+  @Test
+  void shouldNotRaiseWhenCopyFromTakesWholeFilesystemOfStagesBuiltFromScratch() {
+    DockerVerifier.verifyNoIssue("DirectoryCopySourceCheck/Dockerfile_copy_from_scratch_stages", new DirectoryCopySourceCheck());
+  }
+
+  @Test
+  void shouldAnalyzeStagesBuiltFromScratchWhenFinalImageCopiesTheirWholeFilesystem() {
+    DockerVerifier.verify("DirectoryCopySourceCheck/Dockerfile_copy_from_scratch_stages_content", new DirectoryCopySourceCheck());
   }
 
   @MethodSource

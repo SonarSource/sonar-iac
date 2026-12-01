@@ -1,0 +1,55 @@
+FROM ubuntu:24.04 AS builder
+RUN apt-get update && apt-get install -y curl
+
+# A stage built FROM scratch is analyzed as part of the final image when the final image copies its whole filesystem
+FROM scratch AS context
+# Noncompliant@+1 {{Copying recursively might inadvertently add sensitive data to the container. Make sure it is safe here.}}
+COPY . /
+
+FROM scratch AS export
+# Noncompliant@+1
+COPY --from=builder / /
+
+FROM scratch AS base
+# Noncompliant@+1 {{Adding files using a glob pattern might inadvertently add sensitive data to the container. Make sure it is safe here.}}
+ADD a* /
+
+FROM base AS derived
+COPY ./dist /dist
+
+FROM scratch AS nested
+COPY --from=context / /context
+
+# Malformed: two stages copy the whole filesystem of each other. Each stage is analyzed once
+FROM scratch AS first
+COPY --from=second / /
+# Noncompliant@+1
+ADD . /
+
+FROM scratch AS second
+COPY --from=first / /
+
+# Stages that the final image does not copy whole are not analyzed
+FROM scratch AS partially-copied
+COPY . /
+
+FROM scratch AS unused
+COPY . /
+
+FROM scratch AS copied-by-unused-stage
+COPY . /
+
+FROM ubuntu:24.04 AS unused-stage
+COPY --from=copied-by-unused-stage / /
+COPY --from=builder / /
+
+FROM scratch AS final
+# A stage built FROM scratch holds only selected files, so copying its root is safe here
+COPY --from=export / /export
+COPY --from=derived a* /derived
+COPY --from=nested / /nested
+COPY --from=first / /first
+COPY --from=partially-copied /dist /dist
+# Copying the root of a stage that is not built FROM scratch is not safe, even into a stage built FROM scratch
+# Noncompliant@+1
+COPY --from=builder / /

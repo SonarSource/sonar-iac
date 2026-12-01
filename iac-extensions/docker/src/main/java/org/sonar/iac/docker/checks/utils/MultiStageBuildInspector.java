@@ -16,11 +16,15 @@
  */
 package org.sonar.iac.docker.checks.utils;
 
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.regex.Pattern;
 import org.sonar.iac.common.extension.visitors.TreeVisitor;
 import org.sonar.iac.docker.symbols.ArgumentResolution;
 import org.sonar.iac.docker.tree.api.Alias;
@@ -30,6 +34,10 @@ import org.sonar.iac.docker.tree.api.DockerImage;
 import org.sonar.iac.docker.tree.api.SyntaxToken;
 
 public final class MultiStageBuildInspector {
+
+  private static final String SCRATCH_IMAGE = "scratch";
+  // Docker stage names cannot start with a digit, so a number always refers to a stage index
+  private static final Pattern STAGE_INDEX = Pattern.compile("\\d{1,9}");
 
   private final StageDependencyGraph stageDependencyGraph;
 
@@ -64,6 +72,64 @@ public final class MultiStageBuildInspector {
 
   public Set<String> getStageDependencies(String stage) {
     return stageDependencyGraph.getStageDependencies(stage, new HashSet<>());
+  }
+
+  /**
+   * Follows the {@code FROM <stage>} references from the given stage down to the real base image it builds on, returning
+   * the visited stages child-first. A stage that builds on a real image yields just that stage.
+   */
+  public static List<DockerImage> resolveStageChain(DockerImage stage) {
+    Map<String, DockerImage> stagesByName = stage.parent() instanceof Body body ? stagesByName(body) : Map.of();
+    List<DockerImage> chain = new ArrayList<>();
+    DockerImage current = stage;
+    // chain.contains guards against a malformed circular FROM reference.
+    while (current != null && !chain.contains(current)) {
+      chain.add(current);
+      current = baseImageName(current).map(MultiStageBuildInspector::normalizeStageName).map(stagesByName::get).orElse(null);
+    }
+    return chain;
+  }
+
+  /**
+   * Whether the {@code FROM} chain of the stage ends with {@code scratch}, the empty image.
+   * Such a stage holds only the files that the instructions of its chain add.
+   */
+  public static boolean isBuiltFromScratch(DockerImage stage) {
+    var chain = resolveStageChain(stage);
+    return baseImageName(chain.get(chain.size() - 1))
+      .filter(SCRATCH_IMAGE::equals)
+      .isPresent();
+  }
+
+  /**
+   * Return the stage that a {@code --from} value refers to: a stage index, or a stage name matched case-insensitively.
+   * Any other value refers to an image or to a named build context, and the result is empty.
+   */
+  public static Optional<DockerImage> findStage(Body body, String reference) {
+    var stages = body.dockerImages();
+    if (STAGE_INDEX.matcher(reference).matches()) {
+      var index = Integer.parseInt(reference);
+      return index < stages.size() ? Optional.of(stages.get(index)) : Optional.empty();
+    }
+    return Optional.ofNullable(stagesByName(body).get(normalizeStageName(reference)));
+  }
+
+  private static Map<String, DockerImage> stagesByName(Body body) {
+    Map<String, DockerImage> stagesByName = new HashMap<>();
+    for (DockerImage stage : body.dockerImages()) {
+      getStageName(stage).ifPresent(name -> stagesByName.put(normalizeStageName(name), stage));
+    }
+    return stagesByName;
+  }
+
+  // The legacy builder matches build-stage references case-insensitively, so link them regardless of casing.
+  private static String normalizeStageName(String name) {
+    return name.toLowerCase(Locale.ROOT);
+  }
+
+  private static Optional<String> baseImageName(DockerImage stage) {
+    var resolution = ArgumentResolution.of(stage.from().image());
+    return resolution.isUnresolved() ? Optional.empty() : Optional.of(resolution.value());
   }
 
   private static DockerImage getLastStage(Body body) {

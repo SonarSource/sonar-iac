@@ -18,17 +18,26 @@ package org.sonar.iac.docker.checks;
 
 import java.util.ArrayDeque;
 import java.util.Deque;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Optional;
+import java.util.Set;
 import java.util.regex.Pattern;
 import org.sonar.check.Rule;
 import org.sonar.iac.common.api.checks.CheckContext;
+import org.sonar.iac.docker.checks.utils.CheckUtils;
+import org.sonar.iac.docker.checks.utils.MultiStageBuildInspector;
 import org.sonar.iac.docker.symbols.ArgumentResolution;
 import org.sonar.iac.docker.tree.api.AddInstruction;
 import org.sonar.iac.docker.tree.api.Argument;
+import org.sonar.iac.docker.tree.api.Body;
 import org.sonar.iac.docker.tree.api.CopyInstruction;
+import org.sonar.iac.docker.tree.api.DockerImage;
+import org.sonar.iac.docker.tree.api.DockerTree;
 import org.sonar.iac.docker.tree.api.Flag;
 
 import static org.sonar.iac.docker.checks.utils.CheckUtils.ignoringHeredoc;
+import static org.sonar.iac.docker.tree.TreeUtils.firstAncestorOfKind;
 
 @Rule(key = "S6470")
 public class DirectoryCopySourceCheck extends AbstractFinalImageCheck {
@@ -43,11 +52,47 @@ public class DirectoryCopySourceCheck extends AbstractFinalImageCheck {
     registerOnFinalImage(CopyInstruction.class, ignoringHeredoc(DirectoryCopySourceCheck::checkCopy));
   }
 
+  /**
+   * Besides the last stage and the stages it is built from, return the stages built {@code FROM scratch} whose whole filesystem
+   * or top-level entries the final image copies. Such a stage holds only the files that its own instructions add, so these
+   * instructions are analyzed instead of the {@code COPY --from} itself.
+   * The stages are found with {@link MultiStageBuildInspector#resolveStageChain(DockerImage)}, which matches stage names
+   * case-insensitively, as Docker does, and stops at a base image name that is not fully resolved.
+   */
   @Override
-  protected boolean shouldAnalyzeDependentStagesOfFinalImage() {
-    // Deliberate design-decision, as the current logic lacks some feature required to analyze dependent stages
-    // See SONARIAC-2875 for more information
-    return false;
+  protected List<DockerImage> stagesInFinalImage(Body body) {
+    Set<DockerImage> stages = new HashSet<>();
+    body.dockerImages().stream()
+      .filter(MultiStageBuildInspector::isLastStage)
+      .forEach(lastStage -> stages.addAll(MultiStageBuildInspector.resolveStageChain(lastStage)));
+    Deque<DockerImage> stagesToVisit = new ArrayDeque<>(stages);
+    while (!stagesToVisit.isEmpty()) {
+      for (DockerImage copiedStage : scratchStagesCopiedWhole(stagesToVisit.pop())) {
+        if (stages.add(copiedStage)) {
+          stagesToVisit.push(copiedStage);
+        }
+      }
+    }
+    return body.dockerImages().stream()
+      .filter(stages::contains)
+      .toList();
+  }
+
+  private static List<DockerImage> scratchStagesCopiedWhole(DockerImage stage) {
+    return stage.instructions().stream()
+      .filter(CopyInstruction.class::isInstance)
+      .map(CopyInstruction.class::cast)
+      .filter(DirectoryCopySourceCheck::hasSensitiveSource)
+      .flatMap(copy -> scratchSourceStage(copy).stream())
+      .flatMap(sourceStage -> MultiStageBuildInspector.resolveStageChain(sourceStage).stream())
+      .toList();
+  }
+
+  private static boolean hasSensitiveSource(CopyInstruction copy) {
+    return copy.srcs().stream()
+      .map(ArgumentResolution::of)
+      .filter(ArgumentResolution::isResolved)
+      .anyMatch(resolution -> isSensitivePath(resolution.value()) != PathSensitivity.SAFE);
   }
 
   private static void checkAdd(CheckContext ctx, AddInstruction add) {
@@ -61,7 +106,7 @@ public class DirectoryCopySourceCheck extends AbstractFinalImageCheck {
   }
 
   private static void checkCopy(CheckContext ctx, CopyInstruction copyInstruction) {
-    if (hasFromOption(copyInstruction.options())) {
+    if (fromOption(copyInstruction).isPresent() && !mayCopyUnselectedFiles(copyInstruction)) {
       return;
     }
     for (Argument src : copyInstruction.srcs()) {
@@ -73,8 +118,36 @@ public class DirectoryCopySourceCheck extends AbstractFinalImageCheck {
     }
   }
 
-  private static boolean hasFromOption(List<Flag> options) {
-    return options.stream().anyMatch(param -> "from".equals(param.name()));
+  /**
+   * A {@code COPY --from} copies from another stage, an image or a named build context, whose source paths are resolved from
+   * the root of its filesystem: {@code .} means {@code /}. Such a filesystem can hold any file, so the sources are checked,
+   * unless the value of {@code --from} is missing or unresolved, or it refers to a stage built {@code FROM scratch}.
+   * That stage holds only selected files, and its own instructions are checked instead, see {@link #stagesInFinalImage(Body)}.
+   */
+  private static boolean mayCopyUnselectedFiles(CopyInstruction copyInstruction) {
+    return fromReference(copyInstruction).isPresent() && scratchSourceStage(copyInstruction).isEmpty();
+  }
+
+  private static Optional<DockerImage> scratchSourceStage(CopyInstruction copyInstruction) {
+    return fromReference(copyInstruction)
+      .flatMap(reference -> findStage(copyInstruction, reference))
+      .filter(MultiStageBuildInspector::isBuiltFromScratch);
+  }
+
+  private static Optional<DockerImage> findStage(CopyInstruction copyInstruction, String reference) {
+    return firstAncestorOfKind(copyInstruction, DockerTree.Kind.BODY)
+      .flatMap(body -> MultiStageBuildInspector.findStage((Body) body, reference));
+  }
+
+  private static Optional<String> fromReference(CopyInstruction copyInstruction) {
+    return fromOption(copyInstruction)
+      .map(from -> ArgumentResolution.of(from.value()))
+      .filter(ArgumentResolution::isResolved)
+      .map(ArgumentResolution::value);
+  }
+
+  private static Optional<Flag> fromOption(CopyInstruction copyInstruction) {
+    return CheckUtils.getParamByName(copyInstruction.options(), "from");
   }
 
   private static void reportIfSensitive(CheckContext ctx, Argument src, PathSensitivity sensitivity, String messagePrefix) {

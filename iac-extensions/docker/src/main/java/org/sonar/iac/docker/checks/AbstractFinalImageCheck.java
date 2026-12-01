@@ -16,6 +16,7 @@
  */
 package org.sonar.iac.docker.checks;
 
+import java.util.List;
 import java.util.function.BiConsumer;
 import org.sonar.iac.common.api.checks.CheckContext;
 import org.sonar.iac.common.api.checks.IacCheck;
@@ -25,6 +26,7 @@ import org.sonar.iac.common.extension.visitors.TreeContext;
 import org.sonar.iac.common.extension.visitors.TreeVisitor;
 import org.sonar.iac.docker.checks.utils.MultiStageBuildInspector;
 import org.sonar.iac.docker.tree.api.Body;
+import org.sonar.iac.docker.tree.api.DockerImage;
 
 public abstract class AbstractFinalImageCheck implements IacCheck {
 
@@ -38,8 +40,15 @@ public abstract class AbstractFinalImageCheck implements IacCheck {
 
   protected abstract void initializeOnFinalImage();
 
-  protected boolean shouldAnalyzeDependentStagesOfFinalImage() {
-    return true;
+  /**
+   * Return the stages whose instructions are analyzed as part of the final image, in file order:
+   * the last stage and the stages it is built from with {@code FROM}.
+   */
+  protected List<DockerImage> stagesInFinalImage(Body body) {
+    var multiStageBuildInspector = MultiStageBuildInspector.of(body);
+    return body.dockerImages().stream()
+      .filter(multiStageBuildInspector::isStageInFinalImage)
+      .toList();
   }
 
   protected <T extends Tree> void registerOnFinalImage(Class<T> cls, BiConsumer<CheckContext, T> consumer) {
@@ -48,18 +57,7 @@ public abstract class AbstractFinalImageCheck implements IacCheck {
 
   private void processBody(CheckContext checkContext, Body body) {
     var finalImageContext = new FinalImageContext(checkContext);
-    var allStages = body.dockerImages();
-
-    if (shouldAnalyzeDependentStagesOfFinalImage()) {
-      var multiStageBuildInspector = MultiStageBuildInspector.of(body);
-      allStages.stream()
-        .filter(multiStageBuildInspector::isStageInFinalImage)
-        .forEach(stage -> finalImageVisitors.scan(finalImageContext, stage));
-    } else {
-      allStages.stream()
-        .filter(MultiStageBuildInspector::isLastStage)
-        .forEach(stage -> finalImageVisitors.scan(finalImageContext, stage));
-    }
+    stagesInFinalImage(body).forEach(stage -> finalImageVisitors.scan(finalImageContext, stage));
   }
 
   static class FinalImageContext extends TreeContext {

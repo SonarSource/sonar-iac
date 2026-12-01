@@ -1,0 +1,12 @@
+# Stage names are case-insensitive, so the final stage is built from this stage - SHOULD raise
+FROM ubuntu:22.04 AS Base
+# Noncompliant@+1 {{Copying recursively might inadvertently add sensitive data to the container. Make sure it is safe here.}}
+COPY . /base
+
+# Stage that the final stage is built from - SHOULD raise
+FROM base AS Build
+# Noncompliant@+1
+COPY . /build
+
+# Final stage
+FROM BUILD

@@ -1,0 +1,19 @@
+# Pattern from moby/buildkit: stages built FROM scratch hold only selected files, and copying their root is the way to take all of them
+FROM alpine:3.20 AS cni-plugins
+RUN apk add --no-cache curl
+
+FROM scratch AS cni-plugins-export
+COPY --link --from=cni-plugins /opt/cni/bin/bridge /buildkit-cni-bridge
+
+FROM scratch AS cni-plugins-export-squashed
+COPY --from=cni-plugins-export / /
+
+FROM cni-plugins-export-squashed AS cni-plugins-export-extended
+COPY ./bin/loopback /buildkit-cni-loopback
+
+FROM scratch AS binaries-linux
+COPY --link --from=cni-plugins-export-squashed / /
+COPY --link --from=cni-plugins-export-extended a* /
+COPY --link --from=2 / /
+# Stage names are case-insensitive, so this is the stage built FROM scratch and not an external image
+COPY --link --from=CNI-Plugins-Export-Squashed / /

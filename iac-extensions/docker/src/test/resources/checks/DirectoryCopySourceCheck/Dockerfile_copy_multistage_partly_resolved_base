@@ -1,0 +1,8 @@
+ARG REGISTRY
+
+# The final stage is built from an image whose name is only partly resolved, not from this stage - should NOT raise
+FROM ubuntu:22.04 AS app
+COPY . /app
+
+# Final stage
+FROM ${REGISTRY:-docker.io/library/}app

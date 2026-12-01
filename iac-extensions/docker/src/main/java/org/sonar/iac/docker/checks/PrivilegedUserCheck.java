@@ -17,10 +17,7 @@
 package org.sonar.iac.docker.checks;
 
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Locale;
-import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.regex.Pattern;
@@ -36,10 +33,8 @@ import org.sonar.iac.common.checks.DockerImageReference;
 import org.sonar.iac.docker.checks.utils.MultiStageBuildInspector;
 import org.sonar.iac.docker.symbols.ArgumentResolution;
 import org.sonar.iac.docker.tree.TreeUtils;
-import org.sonar.iac.docker.tree.api.Alias;
 import org.sonar.iac.docker.tree.api.Argument;
 import org.sonar.iac.docker.tree.api.ArgumentList;
-import org.sonar.iac.docker.tree.api.Body;
 import org.sonar.iac.docker.tree.api.CmdInstruction;
 import org.sonar.iac.docker.tree.api.CodeInstruction;
 import org.sonar.iac.docker.tree.api.DockerImage;
@@ -48,7 +43,6 @@ import org.sonar.iac.docker.tree.api.FromInstruction;
 import org.sonar.iac.docker.tree.api.OnBuildInstruction;
 import org.sonar.iac.docker.tree.api.RunInstruction;
 import org.sonar.iac.docker.tree.api.ShellCode;
-import org.sonar.iac.docker.tree.api.SyntaxToken;
 import org.sonar.iac.docker.tree.api.UserInstruction;
 
 @Rule(key = "S6471")
@@ -144,7 +138,7 @@ public class PrivilegedUserCheck implements IacCheck {
 
     // A `FROM <stage>` inherits the base stage's USER, so the effective user of the final image can be set in an ancestor stage.
     // Walk the inheritance chain from the final stage down to the real base image it ultimately builds on to resolve it.
-    List<DockerImage> stageChain = resolveStageChain(dockerImage);
+    List<DockerImage> stageChain = MultiStageBuildInspector.resolveStageChain(dockerImage);
     effectiveUser(stageChain).ifPresentOrElse(
       lastUserInstruction -> checkLastUserInstruction(ctx, lastUserInstruction),
       () -> {
@@ -156,32 +150,6 @@ public class PrivilegedUserCheck implements IacCheck {
       });
   }
 
-  /**
-   * Follows the {@code FROM <stage>} references from the final stage down to the real base image it builds on, returning
-   * the visited stages child-first. A single-stage build (or one whose final stage builds on a real image) yields just that stage.
-   */
-  private static List<DockerImage> resolveStageChain(DockerImage finalStage) {
-    Map<String, DockerImage> stagesByAlias = new HashMap<>();
-    if (finalStage.parent() instanceof Body body) {
-      for (DockerImage image : body.dockerImages()) {
-        stageAlias(image).ifPresent(alias -> stagesByAlias.put(normalizeStageName(alias), image));
-      }
-    }
-    List<DockerImage> chain = new ArrayList<>();
-    DockerImage current = finalStage;
-    // chain.contains guards against a malformed circular FROM reference.
-    while (current != null && !chain.contains(current)) {
-      chain.add(current);
-      current = baseImageName(current).map(PrivilegedUserCheck::normalizeStageName).map(stagesByAlias::get).orElse(null);
-    }
-    return chain;
-  }
-
-  // The legacy builder matches build-stage references case-insensitively, so link them regardless of casing.
-  private static String normalizeStageName(String name) {
-    return name.toLowerCase(Locale.ROOT);
-  }
-
   // The nearest USER wins: a child stage's USER overrides an inherited one, so search child-first.
   private static Optional<UserInstruction> effectiveUser(List<DockerImage> stageChain) {
     return stageChain.stream()
@@ -189,17 +157,6 @@ public class PrivilegedUserCheck implements IacCheck {
       .filter(Optional::isPresent)
       .map(Optional::get)
       .findFirst();
-  }
-
-  private static Optional<String> stageAlias(DockerImage image) {
-    return Optional.ofNullable(image.from().alias())
-      .map(Alias::alias)
-      .map(SyntaxToken::value);
-  }
-
-  private static Optional<String> baseImageName(DockerImage image) {
-    ArgumentResolution resolved = ArgumentResolution.of(image.from().image());
-    return resolved.isUnresolved() ? Optional.empty() : Optional.of(resolved.value());
   }
 
   private static void checkLastUserInstruction(CheckContext ctx, UserInstruction userInstruction) {

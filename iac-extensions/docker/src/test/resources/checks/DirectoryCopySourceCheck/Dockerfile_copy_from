@@ -1,0 +1,69 @@
+FROM ubuntu:24.04 AS builder
+RUN mkdir -p /src/dist && touch /src/dist/app
+
+FROM ${BASE_IMAGE} AS unknown-base
+RUN mkdir -p /src/dist && touch /src/dist/app
+
+FROM ubuntu:24.04
+# The source of COPY --from is resolved from the root of the stage, so "." means "/"
+# Noncompliant@+1 {{Copying recursively might inadvertently add sensitive data to the container. Make sure it is safe here.}}
+COPY --from=builder / /app
+#                   ^
+
+# Noncompliant@+1
+COPY --from=builder . /app
+
+# Noncompliant@+1
+COPY --from=builder ./ /app
+
+# Noncompliant@+1
+COPY --from=builder /src/.. /app
+
+# Noncompliant@+1
+COPY --link --from=builder / /app
+
+# Stage index
+# Noncompliant@+1
+COPY --from=0 / /app
+
+# Stage names are case-insensitive
+# Noncompliant@+1
+COPY --from=Builder / /app
+
+# A stage built from an unresolved image is not known to be built FROM scratch
+# Noncompliant@+1
+COPY --from=unknown-base / /app
+
+# Noncompliant@+1
+COPY --from=builder /src/dist / /app
+#                             ^
+
+# Noncompliant@+1 {{Copying using a glob pattern might inadvertently add sensitive data to the container. Make sure it is safe here.}}
+COPY --from=builder a* /app
+
+# Noncompliant@+1
+COPY --from=builder /a* /app
+
+# Noncompliant@+1
+COPY --from=builder ./a*/ /app
+
+# An external image or a named build context can hold any file
+# Noncompliant@+1
+COPY --from=gloursdocker/docker / /
+
+# Noncompliant@+1
+COPY --from=nginx:1.27 /a* /app
+
+# Noncompliant@+1
+COPY --from=sources . /app
+
+# Specific paths are safe
+COPY --from=builder /src/dist /app
+COPY --from=builder /code/bin/app /app
+COPY --from=builder /app/*.jar /app
+COPY --from=0 /src/dist /app
+COPY --from=nginx:1.27 /etc/nginx/nginx.conf /etc/nginx/nginx.conf
+
+# An unresolved reference or a missing value is not reported
+COPY --from=${STAGE} / /app
+COPY --from / /app

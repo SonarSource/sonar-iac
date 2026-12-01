@@ -120,9 +120,11 @@ COPY ./test/a* /example
 COPY /test/a* /example
 COPY test/a* /example
 
-# Specific COPY use case
+# Specific COPY use case: --from without a value
 COPY --from . /example
+# Noncompliant@+1
 COPY --from=bob "/" /example
+#               ^^^
 
 # FN, we don't handle yet element **
 COPY ./a/** /example
