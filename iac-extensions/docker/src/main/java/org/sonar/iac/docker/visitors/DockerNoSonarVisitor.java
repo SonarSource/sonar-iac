@@ -81,7 +81,7 @@ public class DockerNoSonarVisitor extends NoSonarVisitor {
     noSonarLines().addAll(noSonarNextLineResolver.coveredLines(noSonarCommentLines));
   }
 
-  private static String content(InputFileContext ctx) {
+  protected String content(InputFileContext ctx) {
     try {
       return ctx.inputFile.contents();
     } catch (IOException e) {
