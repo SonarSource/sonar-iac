@@ -137,10 +137,6 @@ generate_test_report() {
 }
 
 main() {
-  if [[ "${#}" -lt 1 ]]; then
-    echo "Usage: ${0} build \[platform\] \[arch\] | clean | test"
-    exit 0
-  fi
   local command="${1}"
   local platform="${2:-}"
   local architecture="${3:-}"
@@ -153,7 +149,7 @@ main() {
       ;;
     clean)
       rm -f build/executable/sonar-helm-for-iac-*
-      rm -f test-report.json
+      rm -f build/test-report.json
       ;;
     *)
       echo "Unrecognized command ${command}" >&2
@@ -163,4 +159,8 @@ main() {
   exit 0
 }
 
+if [[ "${#}" -lt 1 ]]; then
+  echo "Usage: ${0} build [platform] [arch] | clean | test" >&2
+  exit 1
+fi
 main "${@}"

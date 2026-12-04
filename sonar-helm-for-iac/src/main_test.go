@@ -18,7 +18,6 @@ package main
 import (
 	"errors"
 	"io"
-	"log"
 	"os"
 	"os/exec"
 	"runtime"
@@ -27,6 +26,7 @@ import (
 	"github.com/SonarSource/sonar-iac/sonar-helm-for-iac/src/converters"
 	pbstructs "github.com/SonarSource/sonar-iac/sonar-helm-for-iac/src/org.sonar.iac.helm"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 	"google.golang.org/protobuf/proto"
 )
 
@@ -673,29 +673,8 @@ func (l *TestLoggingCollector) FlushLogs() {
 
 func Test_Flushing_Logs_On_Failed_Template_Evaluation(t *testing.T) {
 	content := []byte("\x00\x00\x00\x0Dtemplate.yaml\x00\x00\x00\x0EapiVersion: v1\x00\x00\x00\x00")
-	tmpfile, err := os.CreateTemp("", "test")
-	if err != nil {
-		log.Fatal(err)
-	}
-
-	defer func(name string) {
-		err := os.Remove(name)
-		if err != nil {
-			log.Fatalf("Could not remove temporary file %s: %s", name, err.Error())
-		}
-	}(tmpfile.Name()) // clean up
-
-	if _, err := tmpfile.Write(content); err != nil {
-		log.Fatal(err)
-	}
-
-	if _, err := tmpfile.Seek(0, 0); err != nil {
-		log.Fatal(err)
-	}
-
+	setSourceInput(t, content)
 	loggingCollector = &TestLoggingCollector{Logs: []string{}}
-	sourceInput = tmpfile
-
 	main()
 
 	assert.Equal(t, 3, len(loggingCollector.GetLogs()))
@@ -707,32 +686,27 @@ func Test_Flushing_Logs_On_Failed_Template_Evaluation(t *testing.T) {
 func Test_Flushing_Logs_On_Read_Error(t *testing.T) {
 	// File content cause error on file reading
 	content := []byte("\u0000\u0000\u0000\bfoo.yaml\u0000\u0000\u0000\u000EapiVersi")
-	tmpfile, err := os.CreateTemp("", "test")
-	if err != nil {
-		log.Fatal(err)
-	}
-
-	defer func(name string) {
-		err := os.Remove(name)
-		if err != nil {
-			log.Fatalf("Could not remove temporary file %s: %s", name, err.Error())
-		}
-	}(tmpfile.Name()) // clean up
-
-	if _, err := tmpfile.Write(content); err != nil {
-		log.Fatal(err)
-	}
-
-	if _, err := tmpfile.Seek(0, 0); err != nil {
-		log.Fatal(err)
-	}
-
+	setSourceInput(t, content)
 	loggingCollector = &TestLoggingCollector{Logs: []string{}}
-	sourceInput = tmpfile
-
 	main()
 
 	assert.Equal(t, 2, len(loggingCollector.GetLogs()))
 	assert.Equal(t, "Reading 14 bytes of file foo.yaml from stdin\n", loggingCollector.GetLogs()[0])
 	assert.Equal(t, "Flushing logs", loggingCollector.GetLogs()[1])
+}
+
+func setSourceInput(t *testing.T, content []byte) {
+	t.Helper()
+	file, err := os.CreateTemp(t.TempDir(), "source")
+	require.NoError(t, err)
+	previousInput := sourceInput
+	t.Cleanup(func() {
+		sourceInput = previousInput
+		require.NoError(t, file.Close())
+	})
+	_, err = file.Write(content)
+	require.NoError(t, err)
+	_, err = file.Seek(0, 0)
+	require.NoError(t, err)
+	sourceInput = file
 }
