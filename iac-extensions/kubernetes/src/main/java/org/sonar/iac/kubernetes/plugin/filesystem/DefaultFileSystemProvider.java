@@ -16,7 +16,6 @@
  */
 package org.sonar.iac.kubernetes.plugin.filesystem;
 
-import java.io.File;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.HashMap;
@@ -70,14 +69,17 @@ public class DefaultFileSystemProvider implements FileSystemProvider {
 
   FilePredicate additionalHelmDependenciesPredicate(InputFile inputFile, Path helmProjectDirectoryPath) {
     FilePredicates predicates = fileSystem.predicates();
-    var basePath = fileSystem.baseDir().toPath();
-    var relativizedPath = basePath.relativize(helmProjectDirectoryPath);
-    String pathPattern = relativizedPath + File.separator + "**";
+    var normalizedHelmProjectDirectoryPath = helmProjectDirectoryPath.normalize();
 
     return predicates.and(
-      predicates.matchesPathPattern(pathPattern),
+      (FilePredicate) candidate -> isWithinHelmProjectDirectory(candidate, normalizedHelmProjectDirectoryPath),
       extensionPredicate(predicates),
       predicates.not(predicates.hasURI(inputFile.uri())));
+  }
+
+  private static boolean isWithinHelmProjectDirectory(InputFile candidate, Path normalizedHelmProjectDirectoryPath) {
+    var candidatePath = Path.of(candidate.uri()).normalize();
+    return candidatePath.startsWith(normalizedHelmProjectDirectoryPath);
   }
 
   private static FilePredicate extensionPredicate(FilePredicates predicates) {

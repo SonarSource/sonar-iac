@@ -26,6 +26,8 @@ import java.util.Map;
 import org.apache.commons.io.FileUtils;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.DisabledOnOs;
+import org.junit.jupiter.api.condition.OS;
 import org.junit.jupiter.api.extension.RegisterExtension;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -85,6 +87,40 @@ class DefaultFileSystemProviderTest {
 
     var chartYamlFile = createInputFile(HELM_PROJECT_PATH_PREFIX + File.separator + "Chart.yaml");
     addToFilesystem(context, helmTemplate, chartYamlFile);
+    var inputFileContext = new HelmInputFileContext(context, helmTemplate, null);
+
+    var result = fileSystemProvider.inputFilesForHelm(inputFileContext);
+
+    assertThat(result).containsOnly(entry("Chart.yaml", ""));
+  }
+
+  // Windows does not allow "*" and "?" in file names
+  @DisabledOnOs(OS.WINDOWS)
+  @ParameterizedTest
+  @ValueSource(strings = {"charts/*/", "charts/a?c/"})
+  void shouldNotReadFilesOfSiblingChartsWhenChartDirectoryNameContainsGlobCharacters(String chartDirectory) throws IOException {
+    FileUtils.forceMkdir(new File(baseDir, chartDirectory + "templates"));
+    FileUtils.forceMkdir(new File(baseDir, "charts/other"));
+    FileUtils.forceMkdir(new File(baseDir, "charts/abc"));
+    var helmTemplate = createInputFile(chartDirectory + "templates/pod.yaml");
+    var chartYamlFile = createInputFile(chartDirectory + "Chart.yaml");
+    var siblingValuesFile = createInputFile("charts/other/values.yaml");
+    var siblingSecretFile = createInputFile("charts/abc/secret.yaml");
+    addToFilesystem(context, helmTemplate, chartYamlFile, siblingValuesFile, siblingSecretFile);
+    var inputFileContext = new HelmInputFileContext(context, helmTemplate, null);
+
+    var result = fileSystemProvider.inputFilesForHelm(inputFileContext);
+
+    assertThat(result).containsOnly(entry("Chart.yaml", ""));
+  }
+
+  @Test
+  void shouldNotReadFilesOfSiblingDirectoryWithSamePrefix() throws IOException {
+    FileUtils.forceMkdir(new File(baseDir, "charts/project-other"));
+    var helmTemplate = createInputFile(HELM_PROJECT_PATH_PREFIX + "templates/pod.yaml");
+    var chartYamlFile = createInputFile(HELM_PROJECT_PATH_PREFIX + "Chart.yaml");
+    var siblingValuesFile = createInputFile("charts/project-other/values.yaml");
+    addToFilesystem(context, helmTemplate, chartYamlFile, siblingValuesFile);
     var inputFileContext = new HelmInputFileContext(context, helmTemplate, null);
 
     var result = fileSystemProvider.inputFilesForHelm(inputFileContext);

@@ -16,6 +16,7 @@
  */
 package org.sonar.iac.kubernetes.plugin.filesystem;
 
+import java.io.File;
 import java.util.List;
 import java.util.Map;
 import org.sonar.iac.kubernetes.visitors.HelmInputFileContext;
@@ -26,7 +27,11 @@ public interface FileSystemProvider {
   Map<String, String> inputFilesForHelm(HelmInputFileContext inputFileContext);
 
   static String normalizeToUnixPathSeparator(String filename) {
-    return filename.replace('\\', '/');
+    // Only translate the platform's own path separator (e.g. backslash on Windows).
+    // A literal backslash character in a filename on a POSIX system is not a path
+    // separator and must not be rewritten, otherwise two distinct files could collide
+    // under the same normalized key.
+    return filename.replace(File.separatorChar, '/');
   }
 
   static boolean containsLineBreak(String filename) {
