@@ -3,21 +3,22 @@
 <p>Running containers as a privileged user weakens their runtime security, allowing any code running inside the container to perform administrative
 actions. In Linux containers, the privileged user is <code>root</code>. In Windows containers, the equivalent is
 <code>ContainerAdministrator</code>.</p>
-<p>If an attacker achieves code execution inside a container — for example, by exploiting a vulnerability in a hosted service — they inherit the
-container’s user privileges. With elevated privileges and access to a shell, interpreter, or <a
+<p>If an attacker achieves code execution inside a container, for example by exploiting a vulnerability in a hosted service, they inherit the
+privileges of the container user. With elevated privileges and access to a shell, interpreter, or <a
 href="https://man7.org/linux/man-pages/man7/capabilities.7.html">Linux capabilities</a>, the attacker can read and exfiltrate files including Docker
 volumes, open new network connections, and install malicious software.</p>
 <h3>What is the potential impact?</h3>
 <h4>Container escape and lateral movement</h4>
-<p>An attacker running as root inside a container can exploit other vulnerable components to break out of the container’s isolation context. This may
-give them access to the host system and, from there, to other services in the infrastructure such as Kubernetes clusters or cloud environments.</p>
+<p>An attacker running as root inside a container can exploit other vulnerable components to break out of the container’s isolation context. A
+successful escape gives the attacker access to the host system and to the rest of the infrastructure the host can reach, such as Kubernetes clusters
+or cloud environments.</p>
 <h4>Data exfiltration</h4>
 <p>With root access inside the container, an attacker can read any file accessible to it, including mounted Docker volumes. This puts sensitive
 infrastructure configuration, intellectual property, and personal data at risk.</p>
 <h2>How to fix it</h2>
-<p>In the Dockerfile, create a dedicated non-privileged user and switch to it with the <code>USER</code> instruction. Some official images already
-provide a non-root user — for example, <code>postgresql</code> or <code>zookeeper</code> — and it is recommended to use these instead of root. On
-Windows containers, the built-in <code>ContainerUser</code> account is available for this purpose.</p>
+<p>In the Dockerfile, create a dedicated non-privileged user and switch to it with the <code>USER</code> instruction. Some official images, such as
+<code>postgresql</code> or <code>zookeeper</code>, already provide a non-root user. Use these instead of root. On Windows containers, the built-in
+<code>ContainerUser</code> account is available for this purpose.</p>
 <p>As an alternative, a non-root user can be specified at launch time using the <code>--user</code> argument in <code>docker run</code> or the
 <code>user</code> field in a Docker Compose file. For cases where specific privileged operations are required, consider adding fine-grained <a
 href="https://man7.org/linux/man-pages/man7/capabilities.7.html">Linux capabilities</a> instead of running as root.</p>
@@ -80,9 +81,9 @@ ENTRYPOINT ["/app/production_binary"]
 <h2>Resources</h2>
 <h3>Documentation</h3>
 <ul>
-  <li><a href="https://hub.docker.com/r/nginxinc/nginx-unprivileged">nginxinc/nginx-unprivileged</a> - Example of a non-root container by default</li>
-  <li><a
-  href="https://learn.microsoft.com/en-us/virtualization/windowscontainers/manage-containers/container-security#when-to-use-containeradmin-and-containeruser-user-accounts">Microsoft Learn</a> - When to use ContainerAdmin and ContainerUser user accounts</li>
+  <li>Docker Hub - <a href="https://hub.docker.com/r/nginxinc/nginx-unprivileged">nginxinc/nginx-unprivileged</a></li>
+  <li>Microsoft Learn - <a
+  href="https://learn.microsoft.com/en-us/virtualization/windowscontainers/manage-containers/container-security#when-to-use-containeradmin-and-containeruser-user-accounts">When to use ContainerAdmin and ContainerUser user accounts</a></li>
 </ul>
 <h3>Articles &amp; blog posts</h3>
 <ul>

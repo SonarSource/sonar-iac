@@ -13,13 +13,8 @@ version based on the tag, while the digest pulls an older, vulnerable build.</p>
 <p>This rule does not raise an issue in projects that contain a Dependabot or Renovate configuration file. When these tools manage a Dockerfile, they
 update the tag and digest together, reducing the risk of drift.</p>
 <h2>How to fix it</h2>
-<p>To avoid this issue, it is recommended to specify either the version tag or the digest of the image. For example, instead of
-<code>my-image:1.2.3@sha256:26c68657ccce2cb0a31b330cb0be2b5e108d467f641c62e13ab40cbec258c68d</code>, it is better to use <code>my-image:1.2.3</code>
-or <code>my-image@sha256:26c68657ccce2cb0a31b330cb0be2b5e108d467f641c62e13ab40cbec258c68d</code>.</p>
-<p>For even more control and traceability, the digest can be used instead of the version tag. This will pin the image to a specific immutable version,
-ensuring reproducible builds, but will also prevent automatic security updates that would come from using a version tag. An example would be
-<code>my-image@sha256:26c68657ccce2cb0a31b330cb0be2b5e108d467f641c62e13ab40cbec258c68d</code>.</p>
-<p>Additional information can be found in the Resources section below. See also a related rule {rule:docker:S7023}.</p>
+<p>Specify either the version tag or the digest of the image, not both. A digest pins the image to an immutable version for reproducible builds, but
+it also prevents the automatic security updates that a version tag brings.</p>
 <h3>Code examples</h3>
 <h4>Noncompliant code example</h4>
 <pre data-diff-id="1" data-diff-type="noncompliant">
@@ -54,5 +49,9 @@ FROM my-image@sha256:26c68657ccce2cb0a31b330cb0be2b5e108d467f641c62e13ab40cbec25
 <h3>Articles &amp; blog posts</h3>
 <ul>
   <li><a href="https://github.com/moby/moby/issues/37866">The Moby issue</a></li>
+</ul>
+<h3>Related rules</h3>
+<ul>
+  <li>{rule:docker:S7023} - Use digest to pin versions of base images</li>
 </ul>
 
