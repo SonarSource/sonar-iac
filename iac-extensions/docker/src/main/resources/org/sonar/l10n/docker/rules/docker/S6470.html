@@ -4,10 +4,16 @@ filesystem, which can result in unintended inclusion of resources that should no
 <p>The <code>COPY</code> and <code>ADD</code> directives support recursive directory copies and glob patterns. When entire directories are copied or
 when glob patterns are used, unexpected files may be included in the image — including sensitive data such as credentials, private keys, or
 configuration files that are present in the build context but not intended for the container.</p>
+<p>The same applies when using <code>COPY --from</code> to copy the whole filesystem of another build stage or image, for example with <code>/</code>,
+<code>.</code>, or <code>*</code>. Besides the intended build output, such a filesystem holds the files of its base image and everything added or
+generated while building it, such as source code, build tools, or potential credentials left behind by package managers.</p>
 <h3>What is the potential impact?</h3>
 <p>If a Docker image inadvertently includes sensitive files, any party that can access the image or a running container may be able to extract that
 data. This can lead to credential theft, exposure of private keys, or leakage of configuration details that can be leveraged for further attacks
 against the application or its infrastructure.</p>
+<h3>Exceptions</h3>
+<p>In multi-stage builds, only the stages that make up the final image are checked. Copying the whole filesystem of a stage built <code>FROM
+scratch</code> is not reported, because it only holds files that the Dockerfile adds explicitly.</p>
 <h2>How to fix it</h2>
 <h3>Code examples</h3>
 <h4>Noncompliant code example</h4>
@@ -24,6 +30,16 @@ COPY ./example* /  # Noncompliant
 COPY ./run.sh /
 CMD /run.sh
 </pre>
+<p>Copying the whole filesystem of a build stage:</p>
+<pre data-diff-id="3" data-diff-type="noncompliant">
+FROM ubuntu:22.04 AS builder
+COPY ./src /src
+RUN make -C /src
+
+FROM ubuntu:22.04
+COPY --from=builder / /app  # Noncompliant
+CMD /app/src/dist/run.sh
+</pre>
 <h4>Compliant solution</h4>
 <pre data-diff-id="1" data-diff-type="compliant">
 FROM ubuntu:22.04
@@ -39,11 +55,22 @@ COPY ./example2 /example2
 COPY ./run.sh /
 CMD /run.sh
 </pre>
+<pre data-diff-id="3" data-diff-type="compliant">
+FROM ubuntu:22.04 AS builder
+COPY ./src /src
+RUN make -C /src
+
+FROM ubuntu:22.04
+COPY --from=builder /src/dist /app
+CMD /app/run.sh
+</pre>
 <h2>Resources</h2>
 <h3>Documentation</h3>
 <ul>
-  <li><a href="https://docs.docker.com/engine/reference/builder/#copy">Dockerfile reference</a> - COPY directive</li>
-  <li><a href="https://docs.docker.com/engine/reference/builder/#add">Dockerfile reference</a> - ADD directive</li>
+  <li>Docker Documentation - <a href="https://docs.docker.com/reference/dockerfile/#copy">Dockerfile reference - COPY</a></li>
+  <li>Docker Documentation - <a href="https://docs.docker.com/reference/dockerfile/#add">Dockerfile reference - ADD</a></li>
+  <li>Docker Documentation - <a href="https://docs.docker.com/reference/dockerfile/#copy---from">Dockerfile reference - COPY --from</a></li>
+  <li>Docker Documentation - <a href="https://docs.docker.com/build/building/multi-stage/">Multi-stage builds</a></li>
 </ul>
 <h3>Standards</h3>
 <ul>
