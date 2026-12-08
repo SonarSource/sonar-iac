@@ -1,0 +1,6 @@
+  FROM haproxy
+  ARG GID
+# The colon is written first, so the user is root whatever GID turns out to be
+# Noncompliant@+1 {{Setting the default user as "root" might unnecessarily make the application unsafe. Make sure it is safe here.}}
+  USER :${GID}
+# ^^^^^^^^^^^^

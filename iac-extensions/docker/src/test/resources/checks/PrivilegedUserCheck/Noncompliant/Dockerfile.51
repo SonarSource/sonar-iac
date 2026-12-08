@@ -1,0 +1,6 @@
+  FROM haproxy
+  USER nobody
+# A group without a user runs as root, not as the user of the image or of an earlier USER
+# Noncompliant@+1 {{Setting the default user as "root" might unnecessarily make the application unsafe. Make sure it is safe here.}}
+  USER :1000
+# ^^^^^^^^^^

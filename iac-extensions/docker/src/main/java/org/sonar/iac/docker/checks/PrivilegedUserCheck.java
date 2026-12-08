@@ -39,7 +39,11 @@ import org.sonar.iac.docker.tree.api.CmdInstruction;
 import org.sonar.iac.docker.tree.api.CodeInstruction;
 import org.sonar.iac.docker.tree.api.DockerImage;
 import org.sonar.iac.docker.tree.api.EntrypointInstruction;
+import org.sonar.iac.docker.tree.api.ExpandableStringCharacters;
+import org.sonar.iac.docker.tree.api.ExpandableStringLiteral;
+import org.sonar.iac.docker.tree.api.Expression;
 import org.sonar.iac.docker.tree.api.FromInstruction;
+import org.sonar.iac.docker.tree.api.Literal;
 import org.sonar.iac.docker.tree.api.OnBuildInstruction;
 import org.sonar.iac.docker.tree.api.RunInstruction;
 import org.sonar.iac.docker.tree.api.ShellCode;
@@ -164,13 +168,35 @@ public class PrivilegedUserCheck implements IacCheck {
       return;
     }
     Argument user = userInstruction.arguments().get(0);
-    String resolvedValue = ArgumentResolution.of(user).value();
+    var resolution = ArgumentResolution.of(user);
+    String resolvedValue = resolution.value();
     // USER can be specified as user:group; extract only the user part for the privilege check
     int colonIndex = resolvedValue.indexOf(':');
     String userName = colonIndex >= 0 ? resolvedValue.substring(0, colonIndex) : resolvedValue;
-    if (UNSAFE_USERS.contains(userName)) {
+    if (isGroupWithoutUser(user, resolution)) {
+      // A group without a user (:1000) runs as root: Docker replaces the user of the image and leaves the user id at 0
+      ctx.reportIssue(userInstruction, String.format(MESSAGE_ROOT_USER, "root"));
+    } else if (UNSAFE_USERS.contains(userName)) {
       ctx.reportIssue(userInstruction, String.format(MESSAGE_ROOT_USER, userName));
     }
+  }
+
+  // An unresolved variable adds nothing to the resolved value, so an unresolved ${UID}:${GID} also starts with a colon.
+  // Only a resolved value or a colon written first in the source is a group without a user.
+  private static boolean isGroupWithoutUser(Argument user, ArgumentResolution resolution) {
+    return resolution.value().startsWith(":") && (resolution.isResolved() || startsWithColon(user.expressions()));
+  }
+
+  private static boolean startsWithColon(List<Expression> expressions) {
+    if (expressions.isEmpty()) {
+      return false;
+    }
+    var first = expressions.get(0);
+    if (first instanceof ExpandableStringLiteral quoted) {
+      return startsWithColon(quoted.expressions());
+    }
+    return (first instanceof Literal literal && literal.value().startsWith(":"))
+      || (first instanceof ExpandableStringCharacters characters && characters.value().startsWith(":"));
   }
 
   // The message is classified from the real base image, but reported on the final stage's FROM (the two coincide for a

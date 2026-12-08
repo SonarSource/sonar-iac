@@ -1,0 +1,5 @@
+FROM scratch
+ARG UID
+ARG GID
+# The unresolved user may be non-root; it is not a group without a user
+USER ${UID}:${GID}
