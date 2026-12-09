@@ -1,0 +1,2 @@
+# The configured "docker.io/library/node" names the same image as "node"
+FROM node:22

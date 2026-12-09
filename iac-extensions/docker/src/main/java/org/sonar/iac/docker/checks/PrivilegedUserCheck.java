@@ -21,14 +21,13 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.regex.Pattern;
-import java.util.stream.Collectors;
-import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 import org.sonar.check.Rule;
 import org.sonar.check.RuleProperty;
 import org.sonar.iac.common.api.checks.CheckContext;
 import org.sonar.iac.common.api.checks.IacCheck;
 import org.sonar.iac.common.api.checks.InitContext;
+import org.sonar.iac.common.checks.ContainerImageUser;
 import org.sonar.iac.common.checks.DockerImageReference;
 import org.sonar.iac.docker.checks.utils.MultiStageBuildInspector;
 import org.sonar.iac.docker.symbols.ArgumentResolution;
@@ -52,33 +51,6 @@ import org.sonar.iac.docker.tree.api.UserInstruction;
 @Rule(key = "S6471")
 public class PrivilegedUserCheck implements IacCheck {
 
-  private static final Set<String> UNSAFE_IMAGES = Set.of("aerospike", "almalinux", "alpine", "alt", "amazoncorretto",
-    "amazonlinux", "arangodb", "archlinux", "backdrop", "bash", "buildpack-deps", "busybox", "caddy", "cirros", "clearlinux", "clefos",
-    "clojure", "composer", "consul", "couchdb", "crate", "dart", "debian", "drupal", "eclipse-temurin", "elixir", "erlang", "express-gateway",
-    "fedora", "friendica", "gazebo", "gcc", "golang", "haskell", "haxe", "hitch", "httpd", "hylang", "ibmjava", "influxdb", "joomla", "jruby",
-    "julia", "kapacitor", "mageia", "matomo", "maven", "mediawiki", "monica", "mono", "nats", "nats-streaming", "neurodebian", "nextcloud",
-    "nginx", "notary", "openjdk", "oraclelinux", "orientdb", "perl", "photon", "php", "phpmyadmin", "php-zendserver", "plone", "postfixadmin",
-    "pypy", "python", "redmine", "registry", "rethinkdb", "rockylinux", "ros", "ruby", "rust", "r-base", "sapmachine", "satosa", "silverpeas",
-    "sl", "spiped", "swipl", "telegraf", "tomcat", "tomee", "traefik", "ubuntu", "xwiki", "yourls", "bonita", "cassandra", "centos", "chronograf",
-    "convertigo", "couchbase", "docker", "eclipse-mosquitto", "eggdrop", "ghost", "gradle", "mariadb", "mongo", "mongo-express", "mysql", "node",
-    "postgres", "rabbitmq", "rakudo-star", "redis", "sonarqube", "storm", "swift", "teamspeak", "zookeeper");
-  private static final Set<String> UNSAFE_USERS = Set.of("root", "containerAdministrator", "0");
-  private static final Set<String> SAFE_IMAGES = Set.of("adminer", "api-firewall", "elasticsearch", "emqx", "flink", "fluentd", "geonetwork", "groovy", "haproxy",
-    "ibm-semeru-runtimes", "irssi", "jetty", "jobber", "kibana", "kong", "lightstreamer", "logstash", "memcached", "neo4j", "odoo", "open-liberty", "percona",
-    "rocket.chat", "solr", "swift", "varnish", "vault", "websphere-liberty", "znc", "nginxinc/nginx-unprivileged");
-  // Registries whose images run as a non-root user by default.
-  private static final Set<String> SAFE_REGISTRIES = Set.of("dhi.io");
-  // Docker Hub namespaces/organizations (not registry hosts) whose images run as a non-root user by default.
-  private static final Set<String> SAFE_HUB_NAMESPACES = Set.of("bitnami");
-  // cgr.dev is multi-tenant (every customer org gets a private namespace too), so only the public "chainguard" namespace is trusted.
-  private static final String CHAINGUARD_REGISTRY = "cgr.dev";
-  private static final String CHAINGUARD_NAMESPACE = "chainguard";
-  // "go" and the apk-equipped OS base images default to root: https://images.chainguard.dev/directory/image/go/specifications.
-  private static final Set<String> CHAINGUARD_UNSAFE_IMAGES = Set.of("go", "wolfi-base", "chainguard-base", "chainguard-base-fips");
-  private static final String GOOGLE_CONTAINER_REGISTRY = "gcr.io";
-  private static final String DISTROLESS_NAMESPACE = "distroless";
-  private static final String MICROSOFT_REGISTRY = "mcr.microsoft.com";
-  private static final Set<String> DOTNET_ROOTLESS_REPOSITORIES = Set.of("dotnet/aspnet", "dotnet/runtime", "dotnet/runtime-deps");
   private static final String AWS_PUBLIC_ECR_REGISTRY = "public.ecr.aws";
   private static final String AWS_LAMBDA_NAMESPACE = "lambda";
   private static final String AWS_LAMBDA_HUB_REPOSITORY_PREFIX = "amazon/aws-lambda-";
@@ -115,17 +87,16 @@ public class PrivilegedUserCheck implements IacCheck {
 
   @RuleProperty(
     key = "safeImages",
-    description = "Comma separated list of safe images (no default root user).",
+    description = "Comma separated list of safe images (no default root user). An entry with a tag or digest matches only that tag or digest.",
     defaultValue = "")
   public String safeImages = "";
 
   @Nullable
-  private Set<String> safeImagesSet;
+  private Set<DockerImageReference> safeImagesSet;
 
-  private Set<String> userSafeImages() {
+  private Set<DockerImageReference> userSafeImages() {
     if (safeImagesSet == null) {
-      safeImagesSet = Stream.of(safeImages.split(","))
-        .map(String::trim).collect(Collectors.toSet());
+      safeImagesSet = ContainerImageUser.parseSafeImages(safeImages);
     }
     return safeImagesSet;
   }
@@ -176,7 +147,7 @@ public class PrivilegedUserCheck implements IacCheck {
     if (isGroupWithoutUser(user, resolution)) {
       // A group without a user (:1000) runs as root: Docker replaces the user of the image and leaves the user id at 0
       ctx.reportIssue(userInstruction, String.format(MESSAGE_ROOT_USER, "root"));
-    } else if (UNSAFE_USERS.contains(userName)) {
+    } else if (ContainerImageUser.isPrivilegedUser(userName)) {
       ctx.reportIssue(userInstruction, String.format(MESSAGE_ROOT_USER, userName));
     }
   }
@@ -211,17 +182,31 @@ public class PrivilegedUserCheck implements IacCheck {
       return;
     }
     DockerImageReference image = parsedImage.get();
+    if (isAwsLambdaImage(image.familiar())) {
+      return;
+    }
     String imageName = image.withoutTagOrDigest();
 
-    if (image.isScratch()) {
-      ctx.reportIssue(reportLocation, MESSAGE_SCRATCH);
-    } else if (isUnsafeImage(imageName) && !isUserSafeImage(imageName)) {
-      ctx.reportIssue(reportLocation, String.format(MESSAGE_UNSAFE_DEFAULT_ROOT, imageName));
-    } else if (isMicrosoftUnsafeImage(image) && !isMicrosoftRootlessImage(image)) {
-      ctx.reportIssue(reportLocation, MESSAGE_MICROSOFT_DEFAULT_ROOT);
-    } else if (!isSafeImage(image)) {
-      ctx.reportIssue(reportLocation, MESSAGE_OTHER_IMAGE);
+    var message = switch (ContainerImageUser.classify(image, userSafeImages())) {
+      case SCRATCH -> MESSAGE_SCRATCH;
+      case ROOT -> String.format(MESSAGE_UNSAFE_DEFAULT_ROOT, imageName);
+      case MICROSOFT_ADMINISTRATOR -> MESSAGE_MICROSOFT_DEFAULT_ROOT;
+      case UNKNOWN -> MESSAGE_OTHER_IMAGE;
+      // Known non-root images need no finding.
+      case NON_ROOT -> null;
+    };
+    if (message != null) {
+      ctx.reportIssue(reportLocation, message);
     }
+  }
+
+  // Lambda assigns a least-privileged runtime user itself, independent of the image's own default user:
+  // https://docs.aws.amazon.com/lambda/latest/dg/images-create.html#images-reqs
+  private static boolean isAwsLambdaImage(DockerImageReference image) {
+    if (image.registryHost() == null) {
+      return image.repository().startsWith(AWS_LAMBDA_HUB_REPOSITORY_PREFIX);
+    }
+    return AWS_PUBLIC_ECR_REGISTRY.equals(image.registryHost()) && AWS_LAMBDA_NAMESPACE.equals(image.namespace());
   }
 
   private static boolean chainIsRootByDesign(List<DockerImage> stageChain) {
@@ -387,63 +372,4 @@ public class PrivilegedUserCheck implements IacCheck {
       .map(UserInstruction.class::cast);
   }
 
-  // All possible image use cases
-  private static boolean isUnsafeImage(String imageName) {
-    return UNSAFE_IMAGES.contains(imageName);
-  }
-
-  private boolean isSafeImage(DockerImageReference image) {
-    String imageName = image.withoutTagOrDigest();
-    return SAFE_IMAGES.contains(imageName) || isSafeNamespace(image) || isUserSafeImage(imageName) || isDistrolessNonRootImage(image)
-      || isMicrosoftRootlessImage(image);
-  }
-
-  private static boolean isSafeNamespace(DockerImageReference image) {
-    String registryHost = image.registryHost();
-    if (registryHost == null) {
-      String namespace = image.namespace();
-      return (namespace != null && SAFE_HUB_NAMESPACES.contains(namespace)) || isAwsLambdaHubImage(image);
-    }
-    if (CHAINGUARD_REGISTRY.equals(registryHost)) {
-      return isSafeChainguardImage(image);
-    }
-    return SAFE_REGISTRIES.contains(registryHost) || isAwsLambdaEcrImage(image);
-  }
-
-  private static boolean isSafeChainguardImage(DockerImageReference image) {
-    return CHAINGUARD_NAMESPACE.equals(image.namespace()) && !CHAINGUARD_UNSAFE_IMAGES.contains(image.imageName());
-  }
-
-  // Lambda assigns a least-privileged runtime user itself, independent of the image's own default user:
-  // https://docs.aws.amazon.com/lambda/latest/dg/images-create.html#images-reqs
-  private static boolean isAwsLambdaEcrImage(DockerImageReference image) {
-    return AWS_PUBLIC_ECR_REGISTRY.equals(image.registryHost()) && AWS_LAMBDA_NAMESPACE.equals(image.namespace());
-  }
-
-  private static boolean isAwsLambdaHubImage(DockerImageReference image) {
-    return image.repository().startsWith(AWS_LAMBDA_HUB_REPOSITORY_PREFIX);
-  }
-
-  // Distroless images (https://github.com/googlecontainertools/distroless) are safe only when nonroot-tagged.
-  private static boolean isDistrolessNonRootImage(DockerImageReference image) {
-    String tag = image.tag();
-    return GOOGLE_CONTAINER_REGISTRY.equals(image.registryHost()) && DISTROLESS_NAMESPACE.equals(image.namespace())
-      && tag != null && (tag.startsWith("nonroot") || tag.startsWith("debug-nonroot"));
-  }
-
-  // Chiseled (Ubuntu) and distroless (Azure Linux) .NET images run as non-root by default:
-  // https://github.com/dotnet/dotnet-docker/blob/main/documentation/distroless.md
-  private static boolean isMicrosoftRootlessImage(DockerImageReference image) {
-    String tag = image.tag();
-    return MICROSOFT_REGISTRY.equals(image.registryHost()) && DOTNET_ROOTLESS_REPOSITORIES.contains(image.repository())
-      && tag != null && (tag.contains("chiseled") || tag.contains(DISTROLESS_NAMESPACE));
-  }
-
-  private boolean isUserSafeImage(String imageName) {
-    return userSafeImages().contains(imageName);
-  }
-
-  private static boolean isMicrosoftUnsafeImage(DockerImageReference image) {
-    return MICROSOFT_REGISTRY.equals(image.registryHost());
-  }
 }

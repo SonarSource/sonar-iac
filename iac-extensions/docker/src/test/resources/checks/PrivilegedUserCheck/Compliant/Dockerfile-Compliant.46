@@ -1,0 +1,5 @@
+# docker.io/ is the familiar Docker Hub registry, so this is the amazon/aws-lambda-* image
+FROM docker.io/amazon/aws-lambda-nodejs:22
+WORKDIR ${LAMBDA_TASK_ROOT}
+COPY package.json package-lock.json ./
+RUN npm ci --omit=dev

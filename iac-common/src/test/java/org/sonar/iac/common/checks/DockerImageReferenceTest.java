@@ -18,6 +18,7 @@ package org.sonar.iac.common.checks;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -191,6 +192,18 @@ class DockerImageReferenceTest {
     assertThat(DockerImageReference.parse("ubuntu:latest@sha256:06b5d30fabc1").orElseThrow().isLatest()).isFalse();
   }
 
+  @ParameterizedTest
+  @CsvSource(nullValues = "null", value = {
+    "ubuntu, latest",
+    "ubuntu:20.04, 20.04",
+    "ubuntu:latest, latest",
+    "ubuntu@sha256:06b5d30fabc1, null",
+    "ubuntu:20.04@sha256:06b5d30fabc1, 20.04"
+  })
+  void shouldResolveTheTagDockerPulls(String name, String expected) {
+    assertThat(DockerImageReference.parse(name).orElseThrow().effectiveTag()).isEqualTo(expected);
+  }
+
   @Test
   void shouldHaveSpecificVersionOnlyForARealNonLatestTag() {
     assertThat(DockerImageReference.parse("ubuntu:20.04").orElseThrow().hasSpecificVersion()).isTrue();
@@ -219,5 +232,23 @@ class DockerImageReferenceTest {
     assertThat(withBlankDigest.repository()).isEqualTo("foo");
     assertThat(withBlankDigest.tag()).isNull();
     assertThat(withBlankDigest.digest()).isEmpty();
+  }
+
+  @ParameterizedTest
+  @CsvSource({
+    "alpine:3, alpine:3",
+    "library/alpine:3, alpine:3",
+    "docker.io/alpine:3, alpine:3",
+    "docker.io/library/alpine@sha256:abc, alpine@sha256:abc",
+    "index.docker.io/library/alpine, alpine",
+    "docker.io/bitnami/redis:7, bitnami/redis:7",
+    "registry-1.docker.io/library/alpine, registry-1.docker.io/library/alpine",
+    "example.invalid/library/alpine, example.invalid/library/alpine",
+    "docker.io:5000/bitnami/app, docker.io:5000/bitnami/app",
+    "docker.io/library/bitnami/app, library/bitnami/app"
+  })
+  void shouldDropDockerHubRegistryAndOfficialImagePrefixInFamiliarForm(String reference, String expected) {
+    var familiar = DockerImageReference.parse(reference).orElseThrow().familiar();
+    assertThat(familiar).isEqualTo(DockerImageReference.parse(expected).orElseThrow());
   }
 }

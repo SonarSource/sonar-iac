@@ -1,0 +1,3 @@
+# registry-1.docker.io is a separate registry to Docker, so its images are not matched by name
+# Noncompliant@+1 {{This image might run with "root" as the default user. Make sure it is safe here.}}
+FROM registry-1.docker.io/library/haproxy:3.2

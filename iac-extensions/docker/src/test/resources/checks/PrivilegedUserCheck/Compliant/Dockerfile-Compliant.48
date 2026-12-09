@@ -1,0 +1,2 @@
+# index.docker.io/library/ is a Docker Hub path of the official "haproxy" image
+FROM index.docker.io/library/haproxy:3.2

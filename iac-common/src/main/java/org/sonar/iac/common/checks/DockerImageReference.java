@@ -17,6 +17,7 @@
 package org.sonar.iac.common.checks;
 
 import java.util.Optional;
+import java.util.Set;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -48,6 +49,13 @@ import org.jspecify.annotations.Nullable;
  * </pre>
  */
 public record DockerImageReference(@Nullable String registry, String repository, @Nullable String tag, @Nullable String digest) {
+
+  // Docker Hub spellings, as normalized by https://github.com/distribution/reference/blob/main/normalize.go
+  private static final Set<String> DOCKER_HUB_HOSTS = Set.of("docker.io", "index.docker.io");
+  private static final String OFFICIAL_IMAGES_PREFIX = "library/";
+  // Docker pulls "latest" when a reference has neither a tag nor a digest:
+  // https://github.com/distribution/reference/blob/main/normalize.go#L250
+  private static final String DEFAULT_TAG = "latest";
 
   public static Optional<DockerImageReference> parse(String fullImageName) {
     if (fullImageName.isBlank()) {
@@ -139,11 +147,32 @@ public record DockerImageReference(@Nullable String registry, String repository,
   }
 
   /**
+   * The familiar form Docker displays: a Docker Hub registry and the {@code library/} prefix of official images are dropped,
+   * so {@code docker.io/library/alpine:3} becomes {@code alpine:3}. Other references are returned unchanged.
+   */
+  public DockerImageReference familiar() {
+    if (registry != null && !DOCKER_HUB_HOSTS.contains(registry)) {
+      return this;
+    }
+    String remainder = repository.startsWith(OFFICIAL_IMAGES_PREFIX) ? repository.substring(OFFICIAL_IMAGES_PREFIX.length()) : null;
+    String familiarRepository = remainder != null && remainder.indexOf('/') < 0 ? remainder : repository;
+    return new DockerImageReference(null, familiarRepository, tag, digest);
+  }
+
+  /**
+   * The tag Docker pulls: the written tag, {@code latest} without a tag or digest, or {@code null} for a digest-only reference.
+   */
+  @Nullable
+  public String effectiveTag() {
+    return tag == null && digest == null ? DEFAULT_TAG : tag;
+  }
+
+  /**
    * Whether Docker would resolve this to the mutable {@code latest} tag: no digest, and either no tag at all or an explicit "latest".
    * A digest always pins the image, even without a tag.
    */
   public boolean isLatest() {
-    return digest == null && (tag == null || "latest".equals(tag));
+    return digest == null && DEFAULT_TAG.equals(effectiveTag());
   }
 
   public static boolean isLatest(String fullImageName) {
@@ -151,6 +180,6 @@ public record DockerImageReference(@Nullable String registry, String repository,
   }
 
   public boolean hasSpecificVersion() {
-    return tag != null && !tag.isBlank() && !"latest".equals(tag);
+    return tag != null && !tag.isBlank() && !DEFAULT_TAG.equals(tag);
   }
 }

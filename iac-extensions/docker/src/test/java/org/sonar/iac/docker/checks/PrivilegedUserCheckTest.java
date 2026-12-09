@@ -67,7 +67,7 @@ class PrivilegedUserCheckTest {
   @ParameterizedTest
   @MethodSource
   void testCustomSafeListCompliant(String testFile) {
-    check.safeImages = "custom_image1, custom_image2, golang, customHost:8080/custom/dotnet/aspnet/8.0";
+    check.safeImages = "custom_image1, custom_image2, golang, customHost:8080/custom/dotnet/aspnet/8.0, mcr.microsoft.com/windows/servercore, docker.io/library/node";
     DockerVerifier.verifyNoIssue(testFile, check);
   }
 

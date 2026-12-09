@@ -1,0 +1,2 @@
+# docker.io/ is the familiar Docker Hub registry, so this is an image of the "bitnami" namespace
+FROM docker.io/bitnami/postgresql:17

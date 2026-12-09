@@ -1,0 +1,4 @@
+FROM mcr.microsoft.com/windows/servercore:ltsc2022
+# Windows user names ignore case
+# Noncompliant@+1 {{Setting the default user as "ContainerAdministrator" might unnecessarily make the application unsafe. Make sure it is safe here.}}
+USER ContainerAdministrator
