@@ -89,16 +89,6 @@ public class PrivilegedUserCheck implements IacCheck {
     defaultValue = "")
   public String safeImages = "";
 
-  @Nullable
-  private Set<DockerImageReference> safeImagesSet;
-
-  private Set<DockerImageReference> userSafeImages() {
-    if (safeImagesSet == null) {
-      safeImagesSet = ContainerImageUser.parseSafeImages(safeImages);
-    }
-    return safeImagesSet;
-  }
-
   @Override
   public void initialize(InitContext init) {
     init.register(DockerImage.class, this::handle);
@@ -184,7 +174,7 @@ public class PrivilegedUserCheck implements IacCheck {
 
     var command = imageEntrypointCommand(stageChain);
     var firstCommandArgument = command.flatMap(tokens -> tokens.stream().findFirst()).orElse(null);
-    var message = switch (ContainerImageUser.classify(image, userSafeImages(), command.isPresent(), firstCommandArgument)) {
+    var message = switch (ContainerImageUser.classify(image, ContainerImageUser.parseSafeImages(safeImages), command.isPresent(), firstCommandArgument)) {
       case SCRATCH -> MESSAGE_SCRATCH;
       case ROOT -> String.format(MESSAGE_UNSAFE_DEFAULT_ROOT, imageName);
       case MICROSOFT_ADMINISTRATOR -> MESSAGE_MICROSOFT_DEFAULT_ROOT;
