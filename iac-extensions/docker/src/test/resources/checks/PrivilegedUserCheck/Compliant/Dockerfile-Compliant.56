@@ -1,0 +1,4 @@
+# Nano Server images run as ContainerUser (https://kubernetes.io/docs/concepts/security/windows-security/#container-users),
+# and the mongo Nano Server Dockerfile switches back to it after its setup:
+# https://github.com/docker-library/mongo/blob/81c08853947d/8.0/windows/nanoserver-ltsc2022/Dockerfile#L14
+FROM mongo:8.0-nanoserver

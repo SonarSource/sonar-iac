@@ -1,0 +1,5 @@
+# Server Core images run as ContainerAdministrator (https://kubernetes.io/docs/concepts/security/windows-security/#container-users),
+# and the Windows mongo images have no entrypoint script and set no user:
+# https://github.com/docker-library/mongo/blob/81c08853947d/8.0/windows/windowsservercore-ltsc2022/Dockerfile
+# Noncompliant@+1 {{This image runs with "root" or "containerAdministrator" as the default user. Make sure it is safe here.}}
+FROM mongo:8.0-windowsservercore

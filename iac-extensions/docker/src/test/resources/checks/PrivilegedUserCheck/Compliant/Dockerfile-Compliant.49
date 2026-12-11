@@ -1,0 +1,4 @@
+# The mysql entrypoint runs the server as the non-root "mysql" user:
+# https://github.com/docker-library/mysql/blob/4fc9c40422de/8.4/docker-entrypoint.sh#L380
+FROM mysql:8.4-oracle
+COPY init.sql /docker-entrypoint-initdb.d/

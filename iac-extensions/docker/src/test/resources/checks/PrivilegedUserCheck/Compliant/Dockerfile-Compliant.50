@@ -1,0 +1,3 @@
+# An exec-form CMD starting with the server command keeps the switch to the non-root "redis" user: https://github.com/docker-library/redis/blob/30e7d6b51c8e/7.4/alpine/docker-entrypoint.sh#L13
+FROM redis:7-alpine
+CMD ["redis-server", "--appendonly", "yes"]

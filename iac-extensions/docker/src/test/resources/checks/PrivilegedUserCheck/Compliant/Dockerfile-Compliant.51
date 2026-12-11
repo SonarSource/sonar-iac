@@ -1,0 +1,4 @@
+# The redis entrypoint puts the server command before a leading option (https://github.com/docker-library/redis/blob/30e7d6b51c8e/7.4/alpine/docker-entrypoint.sh#L7),
+# then switches to the non-root "redis" user: https://github.com/docker-library/redis/blob/30e7d6b51c8e/7.4/alpine/docker-entrypoint.sh#L13
+FROM redis:7-alpine
+CMD ["--appendonly", "yes"]

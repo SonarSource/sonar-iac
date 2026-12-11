@@ -1,0 +1,4 @@
+# Only the first CMD argument decides whether the entrypoint switches to the non-root "redis" user, so an unresolved later argument does not matter:
+# https://github.com/docker-library/redis/blob/30e7d6b51c8e/7.4/alpine/docker-entrypoint.sh#L11-L13
+FROM redis:7-alpine
+CMD ["redis-server", "--requirepass", "$REDIS_PASSWORD"]

@@ -1,0 +1,7 @@
+FROM postgres:17 AS base
+CMD ["postgres", "-c", "max_connections=50"]
+
+# The final stage inherits the CMD of its parent stage, and the entrypoint runs that server command as the non-root "postgres" user:
+# https://github.com/docker-library/postgres/blob/b488f03fdff3/17/bookworm/docker-entrypoint.sh#L343
+FROM base
+COPY init.sql /docker-entrypoint-initdb.d/

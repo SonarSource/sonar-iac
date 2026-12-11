@@ -1,0 +1,4 @@
+# The rabbitmq entrypoint switches to the non-root "rabbitmq" user for its server command:
+# https://github.com/docker-library/rabbitmq/blob/207fd52b2694/4.3/ubuntu/docker-entrypoint.sh#L10
+FROM rabbitmq:4
+CMD ["rabbitmq-server"]

@@ -1,0 +1,4 @@
+# A shell-form CMD starts with /bin/sh, so the entrypoint does not switch the user
+# Noncompliant@+1 {{The "redis" image runs with "root" as the default user. Make sure it is safe here.}}
+FROM redis:7-alpine
+CMD redis-server --appendonly yes

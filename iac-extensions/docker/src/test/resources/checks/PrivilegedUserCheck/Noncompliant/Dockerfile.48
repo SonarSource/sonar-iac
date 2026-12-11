@@ -1,0 +1,4 @@
+# Replacing the entrypoint skips the image's docker-entrypoint.sh, which is what switches to the non-root "postgres" user
+# Noncompliant@+1 {{The "postgres" image runs with "root" as the default user. Make sure it is safe here.}}
+FROM postgres:17
+ENTRYPOINT ["/usr/local/bin/start-db.sh"]

@@ -1,0 +1,7 @@
+FROM postgres:17 AS base
+ENTRYPOINT ["/usr/local/bin/start-db.sh"]
+
+# The final stage inherits the ENTRYPOINT of its parent stage, which skips the image's switch to the non-root "postgres" user
+# Noncompliant@+1 {{The "postgres" image runs with "root" as the default user. Make sure it is safe here.}}
+FROM base
+CMD ["postgres"]

@@ -1,0 +1,5 @@
+# Docker does not expand variables in an exec-form CMD, even ones an ENV defines, so the entrypoint receives "$SERVER" literally and does not switch the user
+# Noncompliant@+1 {{The "redis" image runs with "root" as the default user. Make sure it is safe here.}}
+FROM redis:7-alpine
+ENV SERVER=redis-server
+CMD ["$SERVER", "--appendonly", "yes"]

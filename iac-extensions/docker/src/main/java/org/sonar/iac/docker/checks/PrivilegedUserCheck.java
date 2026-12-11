@@ -42,18 +42,16 @@ import org.sonar.iac.docker.tree.api.ExpandableStringCharacters;
 import org.sonar.iac.docker.tree.api.ExpandableStringLiteral;
 import org.sonar.iac.docker.tree.api.Expression;
 import org.sonar.iac.docker.tree.api.FromInstruction;
+import org.sonar.iac.docker.tree.api.Instruction;
 import org.sonar.iac.docker.tree.api.Literal;
 import org.sonar.iac.docker.tree.api.OnBuildInstruction;
 import org.sonar.iac.docker.tree.api.RunInstruction;
 import org.sonar.iac.docker.tree.api.ShellCode;
 import org.sonar.iac.docker.tree.api.UserInstruction;
+import org.sonar.iac.docker.tree.api.Variable;
 
 @Rule(key = "S6471")
 public class PrivilegedUserCheck implements IacCheck {
-
-  private static final String AWS_PUBLIC_ECR_REGISTRY = "public.ecr.aws";
-  private static final String AWS_LAMBDA_NAMESPACE = "lambda";
-  private static final String AWS_LAMBDA_HUB_REPOSITORY_PREFIX = "amazon/aws-lambda-";
 
   // Commands whose invocation in a RUN signals the dockerfile drops privileges later (or sets up a separate user).
   private static final Set<String> PRIVILEGE_DROP_COMMANDS = Set.of("gosu", "su-exec", "useradd", "adduser", "setpriv");
@@ -118,9 +116,7 @@ public class PrivilegedUserCheck implements IacCheck {
       lastUserInstruction -> checkLastUserInstruction(ctx, lastUserInstruction),
       () -> {
         if (!chainIsRootByDesign(stageChain)) {
-          DockerImage finalStage = stageChain.get(0);
-          DockerImage baseStage = stageChain.get(stageChain.size() - 1);
-          checkLastImageName(ctx, finalStage.from(), baseStage.from());
+          checkLastImageName(ctx, stageChain);
         }
       });
   }
@@ -172,7 +168,9 @@ public class PrivilegedUserCheck implements IacCheck {
 
   // The message is classified from the real base image, but reported on the final stage's FROM (the two coincide for a
   // single-stage build): that FROM is where a USER instruction must be added to fix the effective user.
-  private void checkLastImageName(CheckContext ctx, FromInstruction reportLocation, FromInstruction baseImage) {
+  private void checkLastImageName(CheckContext ctx, List<DockerImage> stageChain) {
+    FromInstruction reportLocation = stageChain.get(0).from();
+    FromInstruction baseImage = stageChain.get(stageChain.size() - 1).from();
     ArgumentResolution resolvedImage = ArgumentResolution.of(baseImage.image());
     if (resolvedImage.isUnresolved()) {
       return;
@@ -182,31 +180,48 @@ public class PrivilegedUserCheck implements IacCheck {
       return;
     }
     DockerImageReference image = parsedImage.get();
-    if (isAwsLambdaImage(image.familiar())) {
-      return;
-    }
     String imageName = image.withoutTagOrDigest();
 
-    var message = switch (ContainerImageUser.classify(image, userSafeImages())) {
+    var command = imageEntrypointCommand(stageChain);
+    var firstCommandArgument = command.flatMap(tokens -> tokens.stream().findFirst()).orElse(null);
+    var message = switch (ContainerImageUser.classify(image, userSafeImages(), command.isPresent(), firstCommandArgument)) {
       case SCRATCH -> MESSAGE_SCRATCH;
       case ROOT -> String.format(MESSAGE_UNSAFE_DEFAULT_ROOT, imageName);
       case MICROSOFT_ADMINISTRATOR -> MESSAGE_MICROSOFT_DEFAULT_ROOT;
       case UNKNOWN -> MESSAGE_OTHER_IMAGE;
-      // Known non-root images need no finding.
-      case NON_ROOT -> null;
+      // Known non-root images need no finding, nor images whose platform assigns the user: the Dockerfile builds for that platform.
+      case NON_ROOT, PLATFORM_ASSIGNED -> null;
     };
     if (message != null) {
       ctx.reportIssue(reportLocation, message);
     }
   }
 
-  // Lambda assigns a least-privileged runtime user itself, independent of the image's own default user:
-  // https://docs.aws.amazon.com/lambda/latest/dg/images-create.html#images-reqs
-  private static boolean isAwsLambdaImage(DockerImageReference image) {
-    if (image.registryHost() == null) {
-      return image.repository().startsWith(AWS_LAMBDA_HUB_REPOSITORY_PREFIX);
+  // The first argument the base image entrypoint receives: empty when a stage replaces the entrypoint or the argument is no command name,
+  // an empty list when no CMD replaces the image's own. The nearest CMD wins, as for USER.
+  // A shell-form CMD starts with /bin/sh, so the entrypoint never sees the server command.
+  private static Optional<List<String>> imageEntrypointCommand(List<DockerImage> stageChain) {
+    if (stageChain.stream().flatMap(stage -> stage.instructions().stream()).anyMatch(EntrypointInstruction.class::isInstance)) {
+      return Optional.empty();
     }
-    return AWS_PUBLIC_ECR_REGISTRY.equals(image.registryHost()) && AWS_LAMBDA_NAMESPACE.equals(image.namespace());
+    for (DockerImage stage : stageChain) {
+      var lastCmd = lastTopLevel(stage, CmdInstruction.class);
+      if (lastCmd.isPresent()) {
+        return lastCmd.get().code() instanceof ArgumentList arguments && !arguments.arguments().isEmpty()
+          ? commandName(arguments.arguments().get(0)).map(List::of)
+          : Optional.empty();
+      }
+    }
+    return Optional.of(List.of());
+  }
+
+  // Docker passes variables in an exec-form CMD literally, even ones an ENV defines, so an argument with a variable names no command.
+  private static Optional<String> commandName(Argument argument) {
+    if (TreeUtils.firstDescendant(argument, Variable.class).isPresent()) {
+      return Optional.empty();
+    }
+    var resolution = ArgumentResolution.of(argument);
+    return resolution.isUnresolved() ? Optional.empty() : Optional.of(resolution.value());
   }
 
   private static boolean chainIsRootByDesign(List<DockerImage> stageChain) {
@@ -261,16 +276,8 @@ public class PrivilegedUserCheck implements IacCheck {
   private static boolean lastLaunchIsInteractiveShell(DockerImage image) {
     // Docker semantics: when both ENTRYPOINT and CMD are set, the image runs ENTRYPOINT
     // with CMD as default args. Otherwise the lone instruction is the launch.
-    // Top-level iteration avoids picking a CMD nested in HEALTHCHECK.
-    CmdInstruction lastCmd = null;
-    EntrypointInstruction lastEntrypoint = null;
-    for (var instruction : image.instructions()) {
-      if (instruction instanceof CmdInstruction cmd) {
-        lastCmd = cmd;
-      } else if (instruction instanceof EntrypointInstruction ep) {
-        lastEntrypoint = ep;
-      }
-    }
+    CmdInstruction lastCmd = lastTopLevel(image, CmdInstruction.class).orElse(null);
+    EntrypointInstruction lastEntrypoint = lastTopLevel(image, EntrypointInstruction.class).orElse(null);
     if (lastEntrypoint == null && lastCmd == null) {
       return false;
     }
@@ -370,6 +377,14 @@ public class PrivilegedUserCheck implements IacCheck {
   private static Optional<UserInstruction> getLastUser(DockerImage dockerImage) {
     return TreeUtils.lastDescendant(dockerImage, UserInstruction.class::isInstance)
       .map(UserInstruction.class::cast);
+  }
+
+  // Only top-level instructions launch the image: a CMD nested in HEALTHCHECK is the health probe.
+  private static <T extends Instruction> Optional<T> lastTopLevel(DockerImage image, Class<T> type) {
+    return image.instructions().stream()
+      .filter(type::isInstance)
+      .map(type::cast)
+      .reduce((first, second) -> second);
   }
 
 }

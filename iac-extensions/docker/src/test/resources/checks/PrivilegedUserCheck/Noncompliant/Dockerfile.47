@@ -1,0 +1,4 @@
+# The entrypoint runs any other command as root
+# Noncompliant@+1 {{The "postgres" image runs with "root" as the default user. Make sure it is safe here.}}
+FROM postgres:17
+CMD ["sh", "-c", "sleep 60"]
