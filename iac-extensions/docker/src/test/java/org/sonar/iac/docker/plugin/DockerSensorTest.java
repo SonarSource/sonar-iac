@@ -17,9 +17,7 @@
 package org.sonar.iac.docker.plugin;
 
 import com.sonarsource.scanner.engine.sensor.test.fixtures.TestInputFileBuilder;
-import java.io.IOException;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -269,15 +267,15 @@ class DockerSensorTest extends ExtensionSensorTest {
     assertThat(sonarLintContext.allIssues()).extracting(issue -> issue.ruleKey().rule()).containsExactly("S1135");
   }
 
-  @ParameterizedTest
-  @MethodSource("dependencyManagementConfigurationFiles")
-  void shouldSuppressS8431WithUnchangedDependencyManagementConfigurationDuringPullRequestAnalysis(String relativePath) {
+  // Unchanged files are skipped from analysis during pull request analysis, but an unchanged bot configuration must still count.
+  @Test
+  void shouldSuppressS8431WithUnchangedDependencyManagementConfigurationDuringPullRequestAnalysis() {
     context.setCanSkipUnchangedFiles(true);
-    var configuration = new TestInputFileBuilder("moduleKey", relativePath)
+    var configuration = new TestInputFileBuilder("moduleKey", ".github/dependabot.yml")
       .setModuleBaseDir(baseDir.toPath())
       .setType(InputFile.Type.MAIN)
       .setStatus(InputFile.Status.SAME)
-      .setHidden(relativePath.startsWith("."))
+      .setHidden(true)
       .setContents("configuration")
       .build();
 
@@ -288,86 +286,21 @@ class DockerSensorTest extends ExtensionSensorTest {
   }
 
   @Test
-  void shouldReportS8431WhenDependencyManagementConfigurationIsNotIndexed() throws IOException {
-    context.setCanSkipUnchangedFiles(true);
-    Files.writeString(baseDir.toPath().resolve("renovate.json"), "{}");
-
-    analyze(sensor("S8431"), dockerfileWithStatus("Dockerfile", InputFile.Status.CHANGED));
-
-    assertThat(context.allIssues()).extracting(issue -> issue.ruleKey().rule()).containsExactly("S8431");
-  }
-
-  @ParameterizedTest
-  @MethodSource("dependencyManagementConfigurationFiles")
-  void shouldSuppressS8431WithDependencyManagementConfigurationFile(String relativePath) {
+  void shouldSuppressS8431WithDependencyManagementConfigurationFile() {
     analyze(sensor("S8431", "S1135"),
-      inputFileWithoutAssociatedLanguage(relativePath, "configuration"),
+      inputFileWithoutAssociatedLanguage("renovate.json", "configuration"),
       dockerfileWithTagAndDigest());
 
     assertThat(context.allIssues()).extracting(issue -> issue.ruleKey().rule()).containsExactly("S1135");
   }
 
-  static Stream<String> dependencyManagementConfigurationFiles() {
-    return Stream.of(
-      ".github/dependabot.yml",
-      ".github/dependabot.yaml",
-      "renovate.json",
-      "renovate.jsonc",
-      "renovate.json5",
-      ".github/renovate.json",
-      ".github/renovate.jsonc",
-      ".github/renovate.json5",
-      ".gitlab/renovate.json",
-      ".gitlab/renovate.jsonc",
-      ".gitlab/renovate.json5",
-      ".renovaterc",
-      ".renovaterc.json",
-      ".renovaterc.jsonc",
-      ".renovaterc.json5");
-  }
-
-  @ParameterizedTest
-  @MethodSource("nonRootDependencyManagementConfigurationFiles")
-  void shouldReportS8431WithNonRootDependencyManagementConfigurationFile(String relativePath) {
-    analyze(sensor("S8431"),
-      inputFileWithoutAssociatedLanguage(relativePath, "configuration"),
+  @Test
+  void shouldReportS8431WithNonRootDependencyManagementConfigurationFile() {
+    analyze(sensor("S8431", "S1135"),
+      inputFileWithoutAssociatedLanguage("docs/renovate.json", "configuration"),
       dockerfileWithTagAndDigest());
 
-    assertThat(context.allIssues()).extracting(issue -> issue.ruleKey().rule()).containsExactly("S8431");
-  }
-
-  static Stream<String> nonRootDependencyManagementConfigurationFiles() {
-    return Stream.of(
-      "docs/renovate.json",
-      "sub/.github/dependabot.yml");
-  }
-
-  @Test
-  void shouldNotInspectDependencyManagementConfigurationWhenS8431IsInactive() {
-    var fileSystem = spy(context.fileSystem());
-    var contextSpy = spy(context);
-    doReturn(fileSystem).when(contextSpy).fileSystem();
-
-    analyze(contextSpy, sensor("S1135"), dockerfileWithTagAndDigest());
-
-    verify(fileSystem, never()).hasFiles(any());
-    assertThat(context.allIssues()).extracting(issue -> issue.ruleKey().rule()).containsExactly("S1135");
-  }
-
-  @Test
-  void shouldReportS8431InSonarLintWhenNoDependencyManagementConfigurationIsIndexed() {
-    analyze(sonarLintContext, sonarLintSensor("S8431"), dockerfileWithTagAndDigest());
-
-    assertThat(sonarLintContext.allIssues()).extracting(issue -> issue.ruleKey().rule()).containsExactly("S8431");
-  }
-
-  @Test
-  void shouldReportS8431InSonarLintWhenDependencyManagementConfigurationIsIndexed() {
-    analyze(sonarLintContext, sonarLintSensor("S8431"),
-      inputFileWithoutAssociatedLanguage(".github/dependabot.yml", "version: 2"),
-      dockerfileWithTagAndDigest());
-
-    assertThat(sonarLintContext.allIssues()).extracting(issue -> issue.ruleKey().rule()).containsExactly("S8431");
+    assertThat(context.allIssues()).extracting(issue -> issue.ruleKey().rule()).containsExactlyInAnyOrder("S8431", "S1135");
   }
 
   @Override

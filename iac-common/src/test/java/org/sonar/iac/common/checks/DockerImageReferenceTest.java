@@ -251,4 +251,21 @@ class DockerImageReferenceTest {
     var familiar = DockerImageReference.parse(reference).orElseThrow().familiar();
     assertThat(familiar).isEqualTo(DockerImageReference.parse(expected).orElseThrow());
   }
+
+  @ParameterizedTest
+  @CsvSource(nullValues = "null", value = {
+    "alpine, alpine:latest",
+    "alpine:latest, alpine:latest",
+    "library/alpine, alpine:latest",
+    "docker.io/library/alpine, alpine:latest",
+    "index.docker.io/library/alpine:latest, alpine:latest",
+    "docker.io/probe/app, probe/app:latest",
+    "docker.io/library/probe/app, library/probe/app:latest",
+    "localhost:5000/app, localhost:5000/app:latest",
+    "ghcr.io/org/app:1.0@sha256:abc, ghcr.io/org/app:1.0",
+    "app@sha256:abc, null"
+  })
+  void shouldNameTheLocalImageDockerTags(String reference, String expected) {
+    assertThat(DockerImageReference.parse(reference).orElseThrow().familiarTaggedName()).isEqualTo(expected);
+  }
 }

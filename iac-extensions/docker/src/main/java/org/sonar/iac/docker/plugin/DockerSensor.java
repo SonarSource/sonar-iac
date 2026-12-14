@@ -31,7 +31,9 @@ import org.sonar.api.batch.sensor.SensorContext;
 import org.sonar.api.batch.sensor.SensorDescriptor;
 import org.sonar.api.issue.NoSonarFilter;
 import org.sonar.api.measures.FileLinesContextFactory;
+import org.sonar.check.Rule;
 import org.sonar.iac.common.api.checks.IacCheck;
+import org.sonar.iac.common.extension.DependencyManagementBots;
 import org.sonar.iac.common.extension.DurationStatistics;
 import org.sonar.iac.common.extension.IacProjectSensor;
 import org.sonar.iac.common.extension.IacSensor;
@@ -49,22 +51,7 @@ import org.sonar.iac.docker.visitors.DockerNoSonarVisitor;
 import org.sonar.iac.docker.visitors.DockerSymbolVisitor;
 
 public class DockerSensor extends IacSensor {
-  private static final Set<String> BOT_CONFIG_PATHS = Set.of(
-    ".github/dependabot.yml",
-    ".github/dependabot.yaml",
-    "renovate.json",
-    "renovate.jsonc",
-    "renovate.json5",
-    ".github/renovate.json",
-    ".github/renovate.jsonc",
-    ".github/renovate.json5",
-    ".gitlab/renovate.json",
-    ".gitlab/renovate.jsonc",
-    ".gitlab/renovate.json5",
-    ".renovaterc",
-    ".renovaterc.json",
-    ".renovaterc.jsonc",
-    ".renovaterc.json5");
+  private static final String COMBINED_TAG_AND_DIGEST_RULE = CombinedTagAndDigestCheck.class.getAnnotation(Rule.class).key();
 
   // Entries without a wildcard, so the two stay in sync automatically.
   private static final List<String> DOCKERFILE_NAMES = Arrays.stream(DockerSettings.DEFAULT_FILE_PATTERNS.split(","))
@@ -213,28 +200,7 @@ public class DockerSensor extends IacSensor {
   }
 
   private List<ChecksVisitor.ActiveCheck> activeChecks(SensorContext sensorContext) {
-    var activeChecks = ChecksVisitor.activeChecks(checks);
-    var s8431Active = activeChecks.stream()
-      .map(ChecksVisitor.ActiveCheck::check)
-      .anyMatch(CombinedTagAndDigestCheck.class::isInstance);
-    if (!s8431Active || !isUsingDependencyManagementBot(sensorContext)) {
-      return activeChecks;
-    }
-    return activeChecks.stream()
-      .filter(activeCheck -> !(activeCheck.check() instanceof CombinedTagAndDigestCheck))
-      .toList();
-  }
-
-  private static boolean isUsingDependencyManagementBot(SensorContext sensorContext) {
-    if (SonarRuntimeUtils.isSonarLintContext(sensorContext.runtime())) {
-      // hasRelativePath throws in SQ-IDE, and its filesystem only holds the
-      // files under analysis, so a bot config would never be indexed there.
-      return false;
-    }
-    var fileSystem = sensorContext.fileSystem();
-    var predicates = fileSystem.predicates();
-    return BOT_CONFIG_PATHS.stream()
-      .anyMatch(path -> fileSystem.hasFiles(predicates.hasRelativePath(path)));
+    return new DependencyManagementBots(sensorContext).withoutRuleIfConfigured(ChecksVisitor.activeChecks(checks), COMBINED_TAG_AND_DIGEST_RULE);
   }
 
   protected List<TreeVisitor<InputFileContext>> preCheckVisitors() {

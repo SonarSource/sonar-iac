@@ -168,6 +168,19 @@ public record DockerImageReference(@Nullable String registry, String repository,
   }
 
   /**
+   * The name Docker tags a local image with, {@code FamiliarString(TagNameOnly(ref))} in Docker; any digest is dropped.
+   * <pre>{@code
+   * DockerImageReference.parse("docker.io/library/alpine").orElseThrow().familiarTaggedName(); // "alpine:latest"
+   * }</pre>
+   * Returns {@code null} for a digest-only reference, which has no tag.
+   */
+  @Nullable
+  public String familiarTaggedName() {
+    var effectiveTag = effectiveTag();
+    return effectiveTag == null ? null : (familiar().withoutTagOrDigest() + ":" + effectiveTag);
+  }
+
+  /**
    * Whether Docker would resolve this to the mutable {@code latest} tag: no digest, and either no tag at all or an explicit "latest".
    * A digest always pins the image, even without a tag.
    */
