@@ -42,7 +42,7 @@ ARG GOLANG_CI_LINT_VERSION=2.14.0
 
 ADD --chmod=555 \
     --checksum=sha256:1022ddb4d87ed252350ed03fc9677e250a4ae95cc6bcd4658c2a20a8a23d390f \
-    https://golangci-lint.run/install.sh /usr/local/bin/golangci-install.sh
+    https://raw.githubusercontent.com/golangci/golangci-lint/f838df1edb6265abbfa24f5cbb7381b21c735642/install.sh /usr/local/bin/golangci-install.sh
 
 USER sonarsource
 
