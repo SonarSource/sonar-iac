@@ -9,6 +9,15 @@
     "* 0-16 * * 1"
   ],
   "internalChecksAsSuccess": true,
+  // LTA maintenance branches, one per supported SQS LTA. Keep the pattern in sync with the LTA heartbeat and backport
+  // workflows.
+  "baseBranchPatterns": [
+    "$default",
+    "/^branch-.*-sqs-.*-lta$/"
+  ],
+  // GitHub Dependabot alerts only cover the default branch: OSV alerts open CVE fix PRs on the LTA branches too,
+  // outside the weekly schedule
+  "osvVulnerabilityAlerts": true,
   "enabledManagers": [
     "gradle",
     "gradle-wrapper",
@@ -128,6 +137,81 @@
       "matchDepNames": [
         "private/its/sources/**"
       ],
+      "enabled": false
+    },
+    // LTA branches: the rules below come last so they override the default-branch groups above.
+    // One weekly PR per branch for minor and digest updates of runtime dependencies (Gradle and Go modules) and CI
+    // tooling (GitHub Actions, build-logic/common, Gradle wrapper), plus patch updates of Go modules, the Gradle
+    // wrapper and Dockerfiles. Other patch updates get their own PR, see below.
+    {
+      "matchBaseBranches": ["/^branch-.*-sqs-.*-lta$/"],
+      "groupName": "LTA maintenance updates",
+      "groupSlug": "lta-maintenance"
+    },
+    // Gradle dependencies not packaged in the plugins (tests, ITs, build plugins): monthly, first Monday
+    {
+      "matchBaseBranches": ["/^branch-.*-sqs-.*-lta$/"],
+      "matchManagers": ["gradle"],
+      "matchPackageNames": [
+        "!org.sonarsource.analyzer-commons:*",
+        "!org.sonarsource.sslr:*",
+        "!org.snakeyaml:*",
+        "!com.eclipsesource.minimal-json:*",
+        "!io.github.bonede:*",
+        "!com.google.protobuf:*",
+        "!org.antlr:*",
+        "!org.jspecify:*"
+      ],
+      "groupName": "LTA test and build dependencies",
+      "groupSlug": "lta-test-build",
+      "schedule": ["* 0-16 1-7 * 1"]
+    },
+    // Patch updates, including test and build dependencies: one weekly PR per branch, merged by Renovate once it is
+    // approved and all checks are green. Renovate checks the status itself (platformAutomerge: false) because
+    // branch-* has no required status checks: GitHub auto-merge would merge on approval, before CI finishes.
+    // Only the managers whose files the Gitar auto-approval criteria accept: patches of Go modules (shipped in the Helm
+    // binary), the Gradle wrapper and Dockerfiles stay in the "LTA maintenance updates" PR, so they can't block
+    // auto-approval.
+    {
+      "matchBaseBranches": ["/^branch-.*-sqs-.*-lta$/"],
+      "matchManagers": ["gradle", "github-actions"],
+      "matchUpdateTypes": ["patch"],
+      "groupName": "LTA patch updates",
+      "groupSlug": "lta-patch",
+      "schedule": ["* 0-16 * * 1"],
+      "automerge": true,
+      "automergeType": "pr",
+      "platformAutomerge": false,
+      "automergeStrategy": "squash"
+    },
+    // No major updates on LTA branches
+    {
+      "matchBaseBranches": ["/^branch-.*-sqs-.*-lta$/"],
+      "matchUpdateTypes": ["major"],
+      "enabled": false
+    },
+    // Tied to the SQS LTA runtime or its minimum Java version: never updated on LTA branches
+    {
+      "matchBaseBranches": ["/^branch-.*-sqs-.*-lta$/"],
+      "matchManagers": ["gradle"],
+      "matchPackageNames": [
+        "org.sonarsource.api.plugin:*",
+        "org.sonarsource.scanner.engine:*",
+        "org.sonarsource.sonarqube:*",
+        "org.sonarsource.sonarlint.core:*",
+        "com.sonarsource.license:*"
+      ],
+      "enabled": false
+    },
+    // A new Go release (1.x) changes the Helm binary toolchain: LTA branches only take Go patch releases
+    {
+      "matchBaseBranches": ["/^branch-.*-sqs-.*-lta$/"],
+      "matchManagers": ["gomod"],
+      "matchPackageNames": [
+        "go",
+        "github.com/sonarsource/go/src"
+      ],
+      "matchUpdateTypes": ["minor"],
       "enabled": false
     }
   ]
