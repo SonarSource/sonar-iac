@@ -1,13 +1,28 @@
-Code Quality and Security for Infrastructure-as-Code
-==========
+<!-- Sonar Marketing hosts these approved brand assets on its Kentico Kontent CDN (assets-eu-01.kc-usercontent.com). Shared URLs are intentional; consult Marketing before replacing them. -->
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://assets-eu-01.kc-usercontent.com/ef593040-b591-0198-9506-ed88b30bc023/a23fc7ba-23f0-489a-829d-ed88c0748521/Sonar_Logo_Dark%20Backgrounds.svg">
+    <img src="https://assets-eu-01.kc-usercontent.com/ef593040-b591-0198-9506-ed88b30bc023/82c13eba-d95c-4bb8-8007-7ce77c14e043/Sonar_Logo_Light%20Backgrounds.svg" alt="Sonar logo" width="400">
+  </picture>
+</p>
+
 [![Build Status](https://github.com/SonarSource/sonar-iac-enterprise/actions/workflows/build.yml/badge.svg?branch=master)](https://github.com/SonarSource/sonar-iac-enterprise/actions/workflows/build.yml?query=branch%3Amaster)
 [![Quality Gate Status](https://sonarcloud.io/api/project_badges/measure?project=SonarSource_sonar-iac&metric=alert_status)](https://sonarcloud.io/summary/new_code?id=SonarSource_sonar-iac)
 [![Coverage](https://sonarcloud.io/api/project_badges/measure?project=SonarSource_sonar-iac&metric=coverage)](https://sonarcloud.io/summary/new_code?id=SonarSource_sonar-iac)
 
-This SonarSource project is a [static code analyzer](https://en.wikipedia.org/wiki/Static_program_analysis) for Infrastructure-as-Code (IaC) languages such as CloudFormation, Kubernetes, and Terraform.
-It is a component of the [SonarQube Server](https://www.sonarqube.org/) platform, and it runs the IaC features on [SonarQube Cloud](https://sonarcloud.io/).
+<!-- sonar-marketing:start -->
+<!-- Marketing maintains this section. For wording changes, consult the relevant Product Marketing Manager (PMM). Repository CODEOWNERS review accuracy and merge changes. -->
 
-It enables developers to produce stable and easily supported [integrated code quality and security](https://www.sonarsource.com/solutions/for-developers/?utm_medium=referral&utm_source=github&utm_campaign=clean-code&utm_content=sonar-iac) by helping you find and correct vulnerabilities and code issues in your projects.
+# SonarQube analyzer for Infrastructure-as-Code
+
+This repository contains Sonar's source-available static analyzer for Infrastructure-as-Code (IaC). It finds vulnerabilities and code issues and is used by SonarQube Server, SonarQube Cloud, and SonarQube for IDE.
+
+* **All editions:** Azure Resource Manager, CloudFormation, Docker, JVM framework configuration (Spring, Micronaut, and Quarkus), Kubernetes, Helm, and Terraform
+* **Commercial editions only:** Ansible, Azure Pipelines, Docker embedded shell, GitHub Actions, Shell, and generic YAML and JSON
+
+Learn more about [IaC security](https://www.sonarsource.com/solutions/infrastructure-as-code/) and [SonarQube](https://www.sonarsource.com/products/sonarqube/).
+
+<!-- sonar-marketing:end -->
 
 # Features
 * 180+ rules
@@ -30,8 +45,7 @@ It enables developers to produce stable and easily supported [integrated code qu
 
 ## Useful links
 
-* [SonarSource Community Forum](https://community.sonarsource.com/)
-* [Issue tracking](https://jira.sonarsource.com/projects/SONARIAC)
+* [Sonar Community Forum and issue reporting](https://community.sonarsource.com/)
 
 ## Structure
 This project is one analyzer/plugin that scans and raises issues on files associated with multiple languages.
