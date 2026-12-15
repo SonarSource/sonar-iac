@@ -30,6 +30,7 @@ import static org.sonar.iac.terraform.checks.PublicNetworkAccessCheck.FIREWALL_M
 import static org.sonar.iac.terraform.checks.PublicNetworkAccessCheck.GATEWAYS_AND_INTERFACE_MESSAGE;
 import static org.sonar.iac.terraform.checks.PublicNetworkAccessCheck.NETWORK_ACCESS_MESSAGE;
 import static org.sonar.iac.terraform.checks.PublicNetworkAccessCheck.OMITTING_MESSAGE;
+import static org.sonar.iac.terraform.checks.utils.ExpressionPredicate.equalTo;
 import static org.sonar.iac.terraform.checks.utils.ExpressionPredicate.isFalse;
 import static org.sonar.iac.terraform.checks.utils.ExpressionPredicate.isTrue;
 import static org.sonar.iac.terraform.checks.utils.ExpressionPredicate.notEqualTo;
@@ -62,6 +63,11 @@ public class AzurePublicNetworkAccessCheckPart extends AbstractNewResourceCheck 
       "azurerm_search_service",
       "azurerm_synapse_workspace"), checkEnabledPublicIp("public_network_access_enabled"));
     register(List.of("azurerm_data_factory", "azurerm_purview_account"), checkEnabledPublicIp("public_network_enabled"));
+
+    register("azurerm_managed_redis",
+      resource -> resource.attribute("public_network_access")
+        .reportIf(equalTo("Enabled"), NETWORK_ACCESS_MESSAGE)
+        .reportIfAbsent(OMITTING_MESSAGE));
 
     register("azurerm_application_gateway", checkPublicIpConfiguration("frontend_ip_configuration"));
     register("azurerm_network_interface", checkPublicIpConfiguration("ip_configuration"));
