@@ -36,3 +36,36 @@ resource "unrelated_resource_type" "production"  {}
 resource "unrelated_resource_type" "production"  {
   public_network_access_enabled = true
 }
+
+resource "azurerm_redis_cache" "enabled" {
+  public_network_access_enabled = true # Noncompliant {{Make sure allowing public network access is safe here.}}
+# ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+}
+
+resource "azurerm_redis_cache" "disabled" {
+  public_network_access_enabled = false
+}
+
+resource "azurerm_redis_cache" "unresolved" {
+  public_network_access_enabled = var.public_network_access_enabled
+}
+
+# Noncompliant@+1 {{Omitting "public_network_access" allows network access from the Internet. Make sure it is safe here.}}
+resource "azurerm_managed_redis" "omitted" {}
+
+resource "azurerm_managed_redis" "enabled" {
+  public_network_access = "Enabled" # Noncompliant {{Make sure allowing public network access is safe here.}}
+# ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+}
+
+resource "azurerm_managed_redis" "disabled" {
+  public_network_access = "Disabled"
+}
+
+resource "azurerm_managed_redis" "unresolved" {
+  public_network_access = var.public_network_access
+}
+
+resource "azurerm_managed_redis" "lowercase" {
+  public_network_access = "enabled"
+}
