@@ -25,6 +25,7 @@ import (
 	"github.com/sonarsource/go/src/text/template"
 	"sigs.k8s.io/yaml"
 	"slices"
+	"strconv"
 	"strings"
 )
 
@@ -244,6 +245,15 @@ const includedMaxRecursion = 1000
 
 const maxRenderedOutputBytes = 64 * 1024 * 1024
 
+// maxSequenceLength bounds the number of elements that until/untilStep/seq are allowed
+// to materialize, so a tiny template such as `{{ until 1000000000 }}` cannot force the
+// evaluator to allocate a huge slice before anything is ever written out.
+const maxSequenceLength = 1 << 20
+
+// maxRandomLength bounds the number of bytes/characters that randBytes/randAlpha/
+// randAlphaNum/randAscii/randNumeric are allowed to generate, for the same reason.
+const maxRandomLength = 1 << 20
+
 // boundedBuilder is a strings.Builder-backed io.Writer that rejects writes once the
 // accumulated output would exceed limit, preventing unbounded memory growth from
 // exponentially expanding template output.
@@ -284,7 +294,158 @@ func initSprigFunctions() template.FuncMap {
 	result["cat"] = func(v ...interface{}) (string, error) {
 		return checkResultSize(sprigCat(v...))
 	}
+
+	// Override functions that can allocate arbitrarily large slices/strings based solely on
+	// an argument value (regardless of whether the result is ever written out), so that the
+	// requested size is checked against a strict budget before any memory is reserved.
+	result["until"] = boundedUntil
+	result["untilStep"] = boundedUntilStep
+	result["seq"] = boundedSeq
+
+	sprigRandBytes := sprigAllFunctions["randBytes"].(func(int) (string, error))
+	result["randBytes"] = func(count int) (string, error) {
+		if count < 0 {
+			return "", errors.New("randBytes length must not be negative")
+		}
+		if count > maxRandomLength {
+			return "", errOutputTooLarge
+		}
+		return sprigRandBytes(count)
+	}
+
+	result["randAlpha"] = boundedRandFunc(sprigAllFunctions["randAlpha"].(func(int) string))
+	result["randAlphaNum"] = boundedRandFunc(sprigAllFunctions["randAlphaNum"].(func(int) string))
+	result["randAscii"] = boundedRandFunc(sprigAllFunctions["randAscii"].(func(int) string))
+	result["randNumeric"] = boundedRandFunc(sprigAllFunctions["randNumeric"].(func(int) string))
+
 	return result
+}
+
+// boundedRandFunc wraps a Sprig random-string generator (randAlpha, randAlphaNum, randAscii,
+// randNumeric), rejecting requests above maxRandomLength before the underlying function gets a
+// chance to allocate the buffer. Negative counts are delegated to the original function, which
+// mirrors Sprig's own behaviour of returning an empty string.
+func boundedRandFunc(fn func(int) string) func(int) (string, error) {
+	return func(count int) (string, error) {
+		if count > maxRandomLength {
+			return "", errOutputTooLarge
+		}
+		return fn(count), nil
+	}
+}
+
+// sequenceLength computes, using overflow-safe uint64 arithmetic, how many elements
+// untilStep(start, stop, step) would produce according to Sprig's semantics, without ever
+// looping. It mirrors the loop conditions in Sprig's untilStep exactly:
+//   - if stop < start: step >= 0 yields nothing; otherwise it counts down from start while > stop.
+//   - if stop >= start: step <= 0 yields nothing; otherwise it counts up from start while < stop.
+func sequenceLength(start, stop, step int) uint64 {
+	if stop < start {
+		if step >= 0 {
+			return 0
+		}
+		d := uint64(start) - uint64(stop)
+		s := uint64(0) - uint64(step) // handles step == math.MinInt safely
+		return (d-1)/s + 1
+	}
+	if step <= 0 {
+		return 0
+	}
+	d := uint64(stop) - uint64(start)
+	if d == 0 {
+		return 0
+	}
+	s := uint64(step)
+	return (d-1)/s + 1
+}
+
+// boundedUntilStep mirrors Sprig's untilStep but first checks the number of elements that would
+// be produced against maxSequenceLength, returning an error before allocating anything if the
+// request is too large. This also fixes Sprig's own susceptibility to an effectively infinite
+// loop when step arithmetic wraps around near math.MinInt/math.MaxInt, since the element count is
+// computed directly instead of by repeated addition.
+func boundedUntilStep(start, stop, step int) ([]int, error) {
+	n := sequenceLength(start, stop, step)
+	if n > maxSequenceLength {
+		return nil, errOutputTooLarge
+	}
+	v := make([]int, n)
+	for k := uint64(0); k < n; k++ {
+		v[k] = start + int(k)*step
+	}
+	return v, nil
+}
+
+// boundedUntil mirrors Sprig's until, delegating to boundedUntilStep with the same step
+// computation Sprig uses.
+func boundedUntil(count int) ([]int, error) {
+	step := 1
+	if count < 0 {
+		step = -1
+	}
+	return boundedUntilStep(0, count, step)
+}
+
+// intSliceToString renders a []int the same way Sprig's intArrayToString does for seq: a
+// space-separated list of decimal values with no surrounding brackets, or an empty string.
+func intSliceToString(v []int) string {
+	parts := make([]string, len(v))
+	for i, x := range v {
+		parts[i] = strconv.Itoa(x)
+	}
+	return strings.Join(parts, " ")
+}
+
+// boundedSeq mirrors Sprig's seq function (same argument handling and `end+increment` wraparound
+// semantics, so results stay identical to Sprig's for in-range inputs) but goes through
+// boundedUntilStep so that the requested sequence length is validated before any slice is
+// allocated.
+func boundedSeq(params ...int) (string, error) {
+	increment := 1
+	switch len(params) {
+	case 0:
+		return "", nil
+	case 1:
+		start := 1
+		end := params[0]
+		if end < start {
+			increment = -1
+		}
+		v, err := boundedUntilStep(start, end+increment, increment)
+		if err != nil {
+			return "", err
+		}
+		return intSliceToString(v), nil
+	case 3:
+		start := params[0]
+		end := params[2]
+		step := params[1]
+		if end < start {
+			increment = -1
+			if step > 0 {
+				return "", nil
+			}
+		}
+		v, err := boundedUntilStep(start, end+increment, step)
+		if err != nil {
+			return "", err
+		}
+		return intSliceToString(v), nil
+	case 2:
+		start := params[0]
+		end := params[1]
+		step := 1
+		if end < start {
+			step = -1
+		}
+		v, err := boundedUntilStep(start, end+step, step)
+		if err != nil {
+			return "", err
+		}
+		return intSliceToString(v), nil
+	default:
+		return "", nil
+	}
 }
 
 func checkResultSize(result string) (string, error) {
