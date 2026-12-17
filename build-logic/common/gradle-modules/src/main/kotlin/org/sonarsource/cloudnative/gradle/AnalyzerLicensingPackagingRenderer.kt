@@ -25,7 +25,6 @@ import java.io.IOException
 import java.net.URISyntaxException
 import java.nio.file.Files
 import java.nio.file.Path
-import java.nio.file.StandardCopyOption
 import java.nio.file.StandardOpenOption
 import java.util.ArrayList
 import org.gradle.api.logging.Logging
@@ -197,12 +196,7 @@ class AnalyzerLicensingPackagingRenderer(
     ): Status {
         // Modify to use LF line endings
         val normalizedFile = Files.readAllLines(fileToCopy).joinToString("\n")
-        Files.write(
-            generateLicensePath(data),
-            normalizedFile.toByteArray(),
-            StandardOpenOption.CREATE,
-            StandardOpenOption.TRUNCATE_EXISTING
-        )
+        writeLicenseFile(data, normalizedFile.toByteArray())
         return Status.success
     }
 
@@ -230,8 +224,29 @@ class AnalyzerLicensingPackagingRenderer(
     ): Status {
         val resourceAsStream = AnalyzerLicensingPackagingRenderer::class.java.getResourceAsStream("/licenses/$resourceFileName")
             ?: throw IOException("Resource not found for license: $resourceFileName")
-        Files.copy(resourceAsStream, generateLicensePath(data), StandardCopyOption.REPLACE_EXISTING)
+        val content = resourceAsStream.use { it.readBytes() }
+        // `.gitattributes` keeps the bundled licenses at LF line endings, also on Windows with `* text=auto`.
+        // Normalize the line endings anyway, in case the resource has CRLF line endings (for example, a checkout
+        // made without these attributes), so the generated license files are the same on every OS.
+        writeLicenseFile(data, toLfLineEndings(content))
         return Status.success
+    }
+
+    /**
+     * Shared write path for all generated license files.
+     * The [content] must already use LF line endings.
+     */
+    @Throws(IOException::class)
+    private fun writeLicenseFile(
+        data: ModuleData,
+        content: ByteArray,
+    ) {
+        Files.write(
+            generateLicensePath(data),
+            content,
+            StandardOpenOption.CREATE,
+            StandardOpenOption.TRUNCATE_EXISTING
+        )
     }
 
     private fun generateLicensePath(data: ModuleData): Path =

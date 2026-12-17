@@ -32,6 +32,8 @@ logback = "1.5.38"
 commons-io = "2.22.0"
 # Transitive dependency of sonar-scanner-gradle (org.sonarsource.scanner.lib:sonar-scanner-java-library); pinned to avoid dependency risks
 bouncycastle = "1.85.2"
+# Transitive dependency of sonar-orchestrator and sonarlint-analysis-engine; pinned to fix CVE-2026-142547
+jackson = "2.23.1"
 
 [libraries]
 commons-io = { module = "commons-io:commons-io", version.ref = "commons-io" }
@@ -75,6 +77,7 @@ awaitility = { module = "org.awaitility:awaitility", version.ref = "awaitility"}
 slf4j-api = { module = "org.slf4j:slf4j-api", version.ref = "slf4j" }
 logback-classic = { module = "ch.qos.logback:logback-classic", version.ref = "logback" }
 bouncycastle-bcprov-jdk18on = { module = "org.bouncycastle:bcprov-jdk18on", version.ref = "bouncycastle" }
+jackson-bom = { module = "com.fasterxml.jackson:jackson-bom", version.ref = "jackson" }
 
 [plugins]
 google-protobuf = { id = "com.google.protobuf", version.ref = "google-protobuf-gradle" }

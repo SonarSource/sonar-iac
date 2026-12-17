@@ -3,9 +3,11 @@ blowdryer-gradle = "1.8.0"
 develocity = "4.4.2"
 gradle-license-report = "3.1.4"
 gradle-plugin-shadow = "9.6.1"
-jackson = "2.22.3"
+jackson = "2.23.1"
 jfrog-gradle = "6.0.4"
 apache-ivy = "2.6.0"
+assertj = "3.27.7"
+junit = "6.1.3"
 log4j = "2.26.1"
 plexus-utils = "4.1.0"
 sonar-scanner-gradle = "7.5.0.8588"
@@ -19,6 +21,10 @@ jackson-bom = { module = "com.fasterxml.jackson:jackson-bom", version.ref = "jac
 jfrog-buildinfo-gradle = { module = "org.jfrog.buildinfo:build-info-extractor-gradle", version.ref = "jfrog-gradle" }
 # Apache Ivy for so long this dependency is not bumped in build-info-extractor-gradle to avoid CVE-2026-26032
 apache-ivy = { module = "org.apache.ivy:ivy", version.ref = "apache-ivy"}
+junit-bom = { module = "org.junit:junit-bom", version.ref = "junit" }
+junit-jupiter = { module = "org.junit.jupiter:junit-jupiter" }
+junit-platform-launcher = { module = "org.junit.platform:junit-platform-launcher" }
+assertj-core = { module = "org.assertj:assertj-core", version.ref = "assertj" }
 license-report = { module = "com.github.jk1:gradle-license-report", version.ref = "gradle-license-report" }
 log4j-core = { module = "org.apache.logging.log4j:log4j-core", version.ref = "log4j" }
 plexus-utils = { module = "org.codehaus.plexus:plexus-utils", version.ref = "plexus-utils" }

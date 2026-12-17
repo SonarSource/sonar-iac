@@ -1,3 +1,5 @@
 *               text=auto
 /gradlew.bat    text    eol=crlf
 /gradlew        text    eol=lf
+# Bundled license resources are copied to the generated license files and must not depend on the OS
+gradle-modules/src/main/resources/licenses/** text eol=lf

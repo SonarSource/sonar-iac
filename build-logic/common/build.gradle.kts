@@ -18,6 +18,10 @@ plugins {
     alias(libs.plugins.sonarqube)
 }
 
+tasks.named("sonar") {
+    dependsOn(":gradle-modules:jacocoTestReport")
+}
+
 sonar {
     properties {
         property("sonar.projectKey", "SonarSource_cloud-native-gradle-modules")

@@ -18,7 +18,6 @@ package org.sonarsource.cloudnative.gradle
 
 import java.io.File
 import java.io.IOException
-import java.security.MessageDigest
 import org.gradle.api.GradleException
 import org.gradle.api.logging.Logger
 
@@ -26,6 +25,8 @@ import org.gradle.api.logging.Logger
  * Compares two directories recursively to check for equality.
  * Two directories are considered equal if they have the exact same
  * directory structure and all corresponding files have identical content.
+ * File content is compared with [areFilesEqual], so CRLF and LF line endings are considered equal.
+ * All files are compared, so every mismatching file is logged.
  *
  * @param dir1 The first directory.
  * @param dir2 The second directory.
@@ -60,52 +61,52 @@ fun areDirectoriesEqual(
             return false
         }
 
-        // 3. Compare the content of each matching file
-        for (relativePath in files1.keys) {
-            val file1 = files1[relativePath]!!
-            val file2 = files2[relativePath]!!
-
-            return areFilesEqual(file1, file2, relativePath, logger)
+        // 3. Compare the content of each matching file. Do not stop at the first mismatch, to log all of them.
+        val mismatchingFiles = files1.keys.sorted().filterNot { relativePath ->
+            areFilesEqual(files1.getValue(relativePath), files2.getValue(relativePath), relativePath, logger)
         }
-
-        // If all checks pass, the directories are equal
-        return true
+        return mismatchingFiles.isEmpty()
     } catch (e: IOException) {
         logger.error("An error occurred during comparison: ${e.message}")
         return false
     }
 }
 
+/**
+ * Compares the content of two files, ignoring the difference between CRLF and LF line endings.
+ * Generated license files always use LF line endings, but Git can check out the committed ones with CRLF
+ * line endings on Windows (for example, with `* text=auto` in `.gitattributes`).
+ * Returns `false` when one of the files does not exist, so callers can report it as a validation failure.
+ */
 fun areFilesEqual(
     file1: File,
     file2: File,
     relativePath: File,
     logger: Logger,
 ): Boolean {
-    // Quick check: compare file sizes first
-    if (file1.length() != file2.length()) {
-        logger.warn("File size mismatch: $relativePath")
+    val missingFiles = listOf(file1, file2).filterNot { it.isFile }
+    if (missingFiles.isNotEmpty()) {
+        logger.warn("File missing: $relativePath (${missingFiles.joinToString { it.path }})")
         return false
     }
-
-    // Full check: compare byte content
-    val checksum1 = getFileChecksum(file1)
-    val checksum2 = getFileChecksum(file2)
-    if (checksum1 != checksum2) {
+    val content1 = toLfLineEndings(file1.readBytes())
+    val content2 = toLfLineEndings(file2.readBytes())
+    if (!content1.contentEquals(content2)) {
         logger.warn("File content mismatch: $relativePath")
         return false
     }
     return true
 }
 
-fun getFileChecksum(file: File): String {
-    val md = MessageDigest.getInstance("SHA-256")
-    val digestBytes = md.digest(file.readBytes())
-
-    // 4. Convert the byte array to a hexadecimal string
-    // "%02x" formats each byte as two lowercase hex digits
-    return digestBytes.joinToString("") { "%02x".format(it) }
-}
+/**
+ * Replaces all CRLF line endings with LF.
+ * The bytes are decoded with ISO-8859-1, which maps every byte to exactly one character,
+ * so the content is not changed for any encoding, except for the line endings.
+ */
+internal fun toLfLineEndings(content: ByteArray): ByteArray =
+    String(content, Charsets.ISO_8859_1)
+        .replace("\r\n", "\n")
+        .toByteArray(Charsets.ISO_8859_1)
 
 fun copyDirectory(
     sourceDir: File,
