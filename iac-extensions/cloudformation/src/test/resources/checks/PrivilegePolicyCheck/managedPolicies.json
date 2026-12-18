@@ -1,0 +1,16 @@
+{
+  "Resources": {
+    "Role": {
+      "Type": "AWS::IAM::Role",
+      "Properties": {
+        "ManagedPolicyArns": [
+          "arn:aws:iam::aws:policy/AdministratorAccess",
+          {"Fn::Sub": "arn:${AWS::Partition}:iam::aws:policy/AdministratorAccess"},
+          {"Fn::Join": ["", ["arn:", {"Ref": "AWS::Partition"}, ":iam::aws:policy/AdministratorAccess"]]},
+          {"Fn::Sub": "arn:${Unknown}:iam::aws:policy/AdministratorAccess"},
+          "arn:aws:iam::123456789012:policy/AdministratorAccess"
+        ]
+      }
+    }
+  }
+}

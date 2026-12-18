@@ -1,16 +1,19 @@
 <p>Policies that grant all permissions violate the principle of least privilege.</p>
 <h2>Why is this an issue?</h2>
-<p>Policies that grant all permissions — for example by using a wildcard (<code>*</code>) in the action field or by assigning an overly permissive
-role such as <code>roles/owner</code> — give an identity unrestricted access to all operations on a resource. Following the principle of least
-privilege, policies should grant only the minimum set of permissions required for the identity to perform its intended function. Overly permissive
-policies increase the risk of unintentional data modification, data exposure, or full cloud environment compromise if an identity is misused or
-stolen.</p>
+<p>Policies that allow every action violate the principle of least privilege. An IAM role can receive this broad grant through a policy statement with
+a wildcard (<code>*</code>) action or through the AWS-managed <code>AdministratorAccess</code> policy in its <code>ManagedPolicyArns</code> property.
+The AWS-managed policy allows all actions on all resources. Prefer policies that grant only the actions and resources required for the role’s
+purpose.</p>
+<p>A broad grant does not prove that the role has unrestricted effective administrator permissions. A permissions boundary, an explicit deny, a
+service control policy, or another control can restrict effective permissions. Review these controls and the role’s intended use when assessing a
+finding. The attachment is still reported when a permissions boundary is present.</p>
 <h3>What is the potential impact?</h3>
-<h4>Privilege escalation and data exposure</h4>
-<p>An attacker who gains control of an identity with full permissions can perform any operation on any resource, including reading, modifying, or
-deleting sensitive data. They can also escalate privileges by creating new identities or modifying other policies, potentially leading to a full
-compromise of the cloud environment.</p>
+<p>If an attacker gains control of a role with broad effective permissions, they can read, change, or delete sensitive data. They may also create
+identities or change policies to escalate privileges. The impact depends on the role’s effective permissions and the controls that apply to it.</p>
 <h2>How to fix it</h2>
+<p>Review the actions and resources that the role needs. Replace the <code>AdministratorAccess</code> attachment with a policy limited to those
+actions and resources. Review the role’s other policies and any permissions boundary or explicit deny as part of this assessment. There is no
+automatic replacement policy that is suitable for every role.</p>
 <h3>Code examples</h3>
 <p>The following code grants full permissions to identities instead of limiting them to only those required.</p>
 <h4>Noncompliant code example</h4>
@@ -48,6 +51,52 @@ Resources:
                     - !Ref MyResource
         Roles:
             - !Ref MyRole
+</pre>
+<p>The following role attaches the AWS-managed <code>AdministratorAccess</code> policy. In the standard AWS partition, its literal ARN is
+<code>arn:aws:iam::aws:policy/AdministratorAccess</code>. The same issue applies to an ARN built with <code>Fn::Sub</code>, as shown here, or another
+supported expression that resolves to that policy.</p>
+<h4>Noncompliant code example</h4>
+<pre data-diff-id="2" data-diff-type="noncompliant">
+Resources:
+  ObjectReaderRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: lambda.amazonaws.com
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - !Sub "arn:${AWS::Partition}:iam::aws:policy/AdministratorAccess" # Noncompliant
+</pre>
+<h4>Compliant solution</h4>
+<p>For a role that only needs to read objects in a specific S3 bucket, use a policy such as the following. Adjust the policy to the role’s actual
+needs before deployment. The trust policy is unchanged; limiting permissions does not replace a review of who can assume the role.</p>
+<pre data-diff-id="2" data-diff-type="compliant">
+Parameters:
+  SourceBucketName:
+    Type: String
+Resources:
+  ObjectReaderRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: lambda.amazonaws.com
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: ReadSourceObjects
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: s3:GetObject
+                Resource: !Sub "arn:${AWS::Partition}:s3:::${SourceBucketName}/*"
 </pre>
 <h2>Resources</h2>
 <h3>Documentation</h3>

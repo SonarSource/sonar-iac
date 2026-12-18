@@ -20,10 +20,12 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import org.sonar.check.Rule;
+import org.sonar.iac.cloudformation.checks.utils.ManagedPolicyArnResolver;
 import org.sonar.iac.cloudformation.checks.utils.PolicyUtils;
 import org.sonar.iac.common.api.checks.CheckContext;
 import org.sonar.iac.common.api.checks.SecondaryLocation;
 import org.sonar.iac.common.api.tree.Tree;
+import org.sonar.iac.common.checks.PropertyUtils;
 import org.sonar.iac.common.checks.TextUtils;
 import org.sonar.iac.common.checks.policy.Policy;
 import org.sonar.iac.common.checks.policy.Policy.Statement;
@@ -39,6 +41,12 @@ public class PrivilegePolicyCheck extends AbstractResourceCheck {
   protected void checkResource(CheckContext ctx, Resource resource) {
     PolicyUtils.getPolicies(resource.properties())
       .forEach(policy -> checkInsecurePolicy(ctx, policy));
+    if (resource.isType("AWS::IAM::Role")) {
+      PropertyUtils.value(resource.properties(), "ManagedPolicyArns", SequenceTree.class)
+        .ifPresent(attachments -> attachments.elements().stream()
+          .filter(ManagedPolicyArnResolver::isAdministratorAccess)
+          .forEach(attachment -> ctx.reportIssue(attachment, MESSAGE)));
+    }
   }
 
   private static void checkInsecurePolicy(CheckContext ctx, Policy policy) {

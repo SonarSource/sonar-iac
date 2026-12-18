@@ -18,7 +18,22 @@ package org.sonar.iac.cloudformation.checks;
 
 import org.junit.jupiter.api.Test;
 
+import static org.sonar.iac.common.testing.Verifier.issue;
+
 class PrivilegePolicyCheckTest {
+
+  @Test
+  void shouldReportAdministratorAccessAttachments() {
+    CloudformationVerifier.verify("PrivilegePolicyCheck/managedPolicies.yaml", new PrivilegePolicyCheck());
+  }
+
+  @Test
+  void shouldReportJsonAttachmentsOnTheirExpression() {
+    CloudformationVerifier.verify("PrivilegePolicyCheck/managedPolicies.json", new PrivilegePolicyCheck(),
+      issue(7, 10, 7, 55),
+      issue(8, 11, 8, 81),
+      issue(9, 11, 9, 104));
+  }
 
   @Test
   void test() {

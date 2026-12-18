@@ -1,0 +1,74 @@
+Resources:
+  MixedRole:
+    Type: AWS::IAM::Role
+    Properties:
+      PermissionsBoundary: arn:aws:iam::123456789012:policy/Boundary
+      ManagedPolicyArns:
+        - arn:aws:iam::aws:policy/AdministratorAccess # Noncompliant {{Make sure granting all privileges is safe here.}}
+        # ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+        - arn:aws-cn:iam::aws:policy/AdministratorAccess # Noncompliant {{Make sure granting all privileges is safe here.}}
+        # ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+        - arn:aws-us-gov:iam::aws:policy/AdministratorAccess # Noncompliant {{Make sure granting all privileges is safe here.}}
+        # ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+        - arn:aws-iso:iam::aws:policy/AdministratorAccess # Noncompliant {{Make sure granting all privileges is safe here.}}
+        # ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+        - arn:aws-iso-b:iam::aws:policy/AdministratorAccess # Noncompliant {{Make sure granting all privileges is safe here.}}
+        # ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+        - arn:aws-iso-e:iam::aws:policy/AdministratorAccess # Noncompliant {{Make sure granting all privileges is safe here.}}
+        # ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+        - arn:aws-iso-f:iam::aws:policy/AdministratorAccess # Noncompliant {{Make sure granting all privileges is safe here.}}
+        # ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+        - arn:aws-eusc:iam::aws:policy/AdministratorAccess # Noncompliant {{Make sure granting all privileges is safe here.}}
+        # ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+        - !Sub "arn:${AWS::Partition}:iam::aws:policy/AdministratorAccess" # Noncompliant {{Make sure granting all privileges is safe here.}}
+        # ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+        - Fn::Sub: "arn:${AWS::Partition}:iam::aws:policy/AdministratorAccess" # Noncompliant {{Make sure granting all privileges is safe here.}}
+        # ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+        - !Join ["", ["arn:", !Ref "AWS::Partition", ":iam::aws:policy/AdministratorAccess"]] # Noncompliant {{Make sure granting all privileges is safe here.}}
+        # ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+        - Fn::Join: # Noncompliant {{Make sure granting all privileges is safe here.}}
+            - ':'
+            - [arn, {Ref: "AWS::Partition"}, iam, "", aws, policy/AdministratorAccess]
+        - !Sub ["arn:${P}:iam::aws:policy/${Policy}", {P: aws-cn, Policy: AdministratorAccess}] # Noncompliant {{Make sure granting all privileges is safe here.}}
+        # ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+        - !Sub ["${Arn}", {Arn: !Join ["", ["arn:aws:iam::aws:policy/", AdministratorAccess]]}] # Noncompliant {{Make sure granting all privileges is safe here.}}
+        # ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+        - arn:aws:iam::123456789012:policy/AdministratorAccess
+        - arn:aws:iam::aws:policy/AdministratorAccessForExample
+        - arn:aws:iam::aws:policy/path/AdministratorAccess
+        - arn:aws:iam::aws:policy/AdministratorAccess/
+        - arn:aws:iam:us-east-1:aws:policy/AdministratorAccess
+        - arn:aws:s3::aws:policy/AdministratorAccess
+        - arn:unknown:iam::aws:policy/AdministratorAccess
+        - arn:aws:iam::aws:policy/ReadOnlyAccess
+        - AdministratorAccess
+        - arn:aws:iam::aws:policy/administratoraccess
+        - !Ref UnknownPolicy
+        - !GetAtt [Policy, Arn]
+        - !Sub "arn:${Unknown}:iam::aws:policy/AdministratorAccess"
+        - !Sub "arn:aws:iam::${AWS::Partition}:policy/AdministratorAccess"
+        - !Sub ["arn:${AWS::Partition}:iam::aws:policy/AdministratorAccess", {"AWS::Partition": !Ref Unknown}]
+        - !Sub "arn:aws:iam::aws:policy/${!AdministratorAccess}"
+        - !Join [":", ["", "arn:aws:iam::aws:policy/AdministratorAccess"]]
+        - !Join ["", ["arn:aws:iam::", !Ref Unknown, ":policy/AdministratorAccess"]]
+        - !Sub []
+        - !Sub [a,b,c]
+        - !Join [a,b]
+        - !Join []
+        - {}
+        - []
+        - null
+  NotARole:
+    Type: AWS::IAM::User
+    Properties:
+      ManagedPolicyArns:
+        - arn:aws:iam::aws:policy/AdministratorAccess
+  MissingProperties:
+    Type: AWS::IAM::Role
+  MissingAttachments:
+    Type: AWS::IAM::Role
+    Properties: {}
+  UnresolvedAttachments:
+    Type: AWS::IAM::Role
+    Properties:
+      ManagedPolicyArns: !Ref Unknown
