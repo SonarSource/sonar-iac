@@ -1,4 +1,6 @@
 # syntax=docker/dockerfile:1
+# Gradle passes goVersion from gradle.properties. The default only keeps FROM valid for BuildKit's checks;
+# build-logic/iac/check-tool-versions.sh keeps it in sync.
 ARG GO_VERSION=1.27.3
 # Possible values: dev_custom_cert, dev
 # Note: This Dockerfile is for local development only. GitHub Actions does not use it.
@@ -38,15 +40,15 @@ ONBUILD RUN cp ${CA_CERT}.cer ${CA_CERT}.crt && update-ca-certificates
 FROM ${BUILD_ENV}_image
 
 ARG GO_VERSION
-ARG GOLANG_CI_LINT_VERSION=2.14.0
+# Passed by Gradle from goLangCiLintVersion in gradle.properties.
+ARG GOLANG_CI_LINT_VERSION
 
-ADD --chmod=555 \
-    --checksum=sha256:1022ddb4d87ed252350ed03fc9677e250a4ae95cc6bcd4658c2a20a8a23d390f \
-    https://raw.githubusercontent.com/golangci/golangci-lint/f838df1edb6265abbfa24f5cbb7381b21c735642/install.sh /usr/local/bin/golangci-install.sh
+# `root` is the repository root, a build context that Gradle passes to `docker buildx build`.
+COPY --from=root --chmod=555 build-logic/iac/install-golangci-lint.sh /usr/local/bin/install-golangci-lint.sh
 
 USER sonarsource
 
-RUN /usr/local/bin/golangci-install.sh -b /home/sonarsource/go/bin "v${GOLANG_CI_LINT_VERSION}"
+RUN /usr/local/bin/install-golangci-lint.sh "${GOLANG_CI_LINT_VERSION}" /home/sonarsource/go/bin
 
 ENV PATH="/opt/go/bin:/opt/protoc/bin:/opt/musl/bin:/home/sonarsource/go/bin:${PATH}"
 ENV GO_CROSS_COMPILE=1
