@@ -18,29 +18,27 @@ package org.sonar.iac.kubernetes.checks;
 
 import java.util.List;
 import org.sonar.check.Rule;
-
-import static org.sonar.iac.common.yaml.TreePredicates.startsWith;
+import org.sonar.iac.common.checks.SensitiveHostPaths;
 
 @Rule(key = "S6433")
 public class MountingFileSystemPathsCheck extends AbstractKubernetesObjectCheck {
 
   private static final String MESSAGE = "Make sure mounting the file system path is safe here.";
-  private static final List<String> SENSITIVE_PATHS = List.of("/bin", "/boot", "/etc", "/home", "/root", "/sbin", "/usr", "/var");
   private static final String HOST_PATH = "hostPath";
 
   @Override
   protected void registerObjectCheck() {
     register("Pod", pod -> pod.blocks("volumes").forEach(container -> container.block(HOST_PATH)
       .attribute("path")
-      .reportIfValue(startsWith(SENSITIVE_PATHS), MESSAGE)));
+      .reportIfValue(SensitiveHostPaths::isSensitive, MESSAGE)));
 
     register("PersistentVolume", perVolu -> perVolu.block(HOST_PATH)
       .attribute("path")
-      .reportIfValue(startsWith(SENSITIVE_PATHS), MESSAGE));
+      .reportIfValue(SensitiveHostPaths::isSensitive, MESSAGE));
 
     register(List.of("DaemonSet", "Deployment", "Job", "ReplicaSet", "ReplicationController", "StatefulSet"),
       obj -> obj.block("template").block("spec").blocks("volumes").forEach(container -> container.block(HOST_PATH)
         .attribute("path")
-        .reportIfValue(startsWith(SENSITIVE_PATHS), MESSAGE)));
+        .reportIfValue(SensitiveHostPaths::isSensitive, MESSAGE)));
   }
 }

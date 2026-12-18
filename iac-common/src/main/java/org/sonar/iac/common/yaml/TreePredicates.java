@@ -43,9 +43,4 @@ public final class TreePredicates {
   public static Predicate<String> isSetString() {
     return value -> !STRINGS_CONSIDERED_AS_EMPTY.contains(value);
   }
-
-  public static Predicate<YamlTree> startsWith(List<String> strings) {
-    return t -> strings.stream()
-      .anyMatch(string -> TextUtils.matchesValue(t, value -> value.startsWith(string)).isTrue());
-  }
 }

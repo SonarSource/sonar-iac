@@ -5,11 +5,12 @@ boundary that container runtimes enforce.</p>
 <code>/proc</code>, and <code>/sys</code>. These directories contain system configuration files, cached credentials, and executables that the host may
 invoke periodically. This rule flags volume mounts that reference these sensitive host system directories. The host may execute programs or scripts
 from a mounted path; if the container can alter those files, an attacker with access to the container can substitute malicious code and gain execution
-on the host, with cluster-wide impact.</p>
+on the host.</p>
 <h3>What is the potential impact?</h3>
 <p>An attacker who controls a container mounting a sensitive host path can read configuration files or cached credentials to expand their permissions.
 If the mounted path contains writable executables or scripts that the host runs periodically, the attacker can modify them to gain code execution on
-the host itself, compromising the entire Kubernetes cluster.</p>
+the host itself.</p>
+<p>This can compromise the entire Kubernetes cluster.</p>
 <h2>How to fix it</h2>
 <h3>Code examples</h3>
 <h4>Noncompliant code example</h4>
