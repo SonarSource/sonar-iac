@@ -33,20 +33,32 @@ runs:
         echo "GO_VERSION=${go_version}" >> "$GITHUB_ENV"
         echo "GOLANG_CI_LINT_VERSION=${golangci_lint_version}" >> "$GITHUB_ENV"
 
-    # Files that cannot read gradle.properties keep their own copy of the Go version; fail early when one is stale.
+    # Files that cannot read gradle.properties keep their own copy of the Go and golangci-lint versions; fail early when
+    # one is stale.
     - name: Check tool versions
       shell: bash
       run: build-logic/iac/check-tool-versions.sh
 
+    # Installs Go and golangci-lint from mise.toml. mise verifies golangci-lint against its GitHub artifact attestations.
     - uses: step-security/mise-action@0b7e97d1c09b90582cd9b8298da4c13f6b273d5b # v5.3.0
       with:
         version: ${{ inputs.mise-version }}
 
-    - name: Install golangci-lint
+    - name: Add Go tool paths
+      shell: bash
+      run: echo "/opt/go/bin:/opt/protoc/bin:/opt/musl/bin:/home/runner/go/bin" >> $GITHUB_PATH
+
+    # The paths above come first on PATH; make sure no golangci-lint there shadows the one from mise.
+    - name: Verify golangci-lint
       shell: bash
       run: |
-        build-logic/iac/install-golangci-lint.sh "${GOLANG_CI_LINT_VERSION}" /home/runner/go/bin
-        echo "/opt/go/bin:/opt/protoc/bin:/opt/musl/bin:/home/runner/go/bin" >> $GITHUB_PATH
+        set -euo pipefail
+        actual=$(golangci-lint version)
+        echo "$(command -v golangci-lint): $actual"
+        if ! grep -qF "has version ${GOLANG_CI_LINT_VERSION} " <<< "$actual"; then
+          echo "Expected golangci-lint ${GOLANG_CI_LINT_VERSION} from mise.toml" >&2
+          exit 1
+        fi
 
     - name: Checkout build logic
       if: ${{ inputs.checkout-build-logic == 'true' }}

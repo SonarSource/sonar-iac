@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Installs golangci-lint with its official installer, pinned to a reviewed revision and verified by checksum.
-# This is the only copy of the pin: .github/actions/setup-build-env (CI) and build-logic/iac/Dockerfile (local builds)
-# both run this script. The version to install is goLangCiLintVersion in gradle.properties.
+# build-logic/iac/Dockerfile (local builds) runs this script; CI installs golangci-lint with mise (mise.toml) instead.
+# The version to install is goLangCiLintVersion in gradle.properties.
 #
 # Usage: install-golangci-lint.sh <version, e.g. 2.14.0> <binary directory>
 set -euo pipefail
