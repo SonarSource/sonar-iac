@@ -210,6 +210,20 @@ class InputFileContextTest {
   }
 
   @Test
+  void shouldReportAnAnalysisErrorOnceForEachMessageAndLocation() {
+    inputFileContext.reportAnalysisError("first", new DefaultTextPointer(1, 0));
+    inputFileContext.reportAnalysisError("first", new DefaultTextPointer(1, 0));
+    inputFileContext.reportAnalysisError("first", new DefaultTextPointer(1, 1));
+    inputFileContext.reportAnalysisError("first", null);
+    inputFileContext.reportAnalysisError("first", null);
+    inputFileContext.reportAnalysisError("second", new DefaultTextPointer(1, 0));
+
+    assertThat(sensorContext.allAnalysisErrors())
+      .extracting(error -> error.message() + "@" + (error.location() == null ? "none" : error.location().line() + ":" + error.location().lineOffset()))
+      .containsExactlyInAnyOrder("first@1:0", "first@1:1", "first@none", "second@1:0");
+  }
+
+  @Test
   void shouldSetRuleDescriptionContextKeyWhenProvided() {
     inputFileContext.reportIssue(RuleKey.parse("s:42"), VALID_RANGE, "message", List.of(), "npm");
 

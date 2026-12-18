@@ -26,6 +26,7 @@ import org.sonar.api.batch.fs.InputFile;
 import org.sonar.api.batch.sensor.SensorContext;
 import org.sonar.iac.common.api.tree.Tree;
 import org.sonar.iac.common.extension.DurationStatistics;
+import org.sonar.iac.common.extension.FailFastException;
 import org.sonar.iac.common.extension.IacSensor;
 import org.sonar.iac.common.extension.ParseException;
 import org.sonar.iac.common.extension.TreeParser;
@@ -75,7 +76,7 @@ public abstract class AbstractAnalyzer implements Analyzer {
   public Tree parse(String content, @Nullable InputFileContext inputFileContext) {
     try {
       return parser.parse(content, inputFileContext);
-    } catch (ParseException e) {
+    } catch (ParseException | FailFastException e) {
       throw e;
     } catch (RuntimeException e) {
       throw ParseException.toParseException("parse", inputFileContext, e);
@@ -105,6 +106,8 @@ public abstract class AbstractAnalyzer implements Analyzer {
       try {
         String visitorId = visitor.getClass().getSimpleName();
         statistics.time(visitorId, () -> visitor.scan(inputFileContext, tree));
+      } catch (FailFastException e) {
+        throw e;
       } catch (RuntimeException e) {
         inputFileContext.reportAnalysisError(e.getMessage(), null);
         LOG.warn("Cannot analyse '{}': {}", inputFileContext.inputFile, e.getMessage(), e);
@@ -115,7 +118,7 @@ public abstract class AbstractAnalyzer implements Analyzer {
 
   protected static void interruptOnFailFast(SensorContext context, InputFile inputFile, Exception e) {
     if (IacSensor.isFailFast(context)) {
-      throw new IllegalStateException("Exception when analyzing '" + inputFile + "'", e);
+      throw new FailFastException("Exception when analyzing '" + inputFile + "'", e);
     }
   }
 

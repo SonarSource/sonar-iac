@@ -32,6 +32,7 @@ import org.sonar.api.config.Configuration;
 import org.sonar.api.testfixtures.log.LogTesterJUnit5;
 import org.sonar.iac.common.api.tree.Tree;
 import org.sonar.iac.common.extension.DurationStatistics;
+import org.sonar.iac.common.extension.FailFastException;
 import org.sonar.iac.common.extension.IacSensor;
 import org.sonar.iac.common.extension.ParseException;
 import org.sonar.iac.common.extension.TreeParser;
@@ -188,6 +189,18 @@ abstract class AbstractAnalyzerTest {
   }
 
   @Test
+  void shouldStopTheAnalysisWhenTheParserThrowsAFailFastException() {
+    var failFast = new FailFastException("Failed to convert the embedded script", new IllegalStateException("invalid node"));
+    when(parser.parse(anyString(), any(InputFileContext.class))).thenThrow(failFast);
+
+    Analyzer analyzer = analyzer(Collections.emptyList(), checksVisitor);
+    List<InputFile> files = List.of(fileWithContent);
+
+    assertThatThrownBy(() -> analyzer.analyseFiles(context, files, "iac")).isSameAs(failFast);
+    assertThat(context.allAnalysisErrors()).isEmpty();
+  }
+
+  @Test
   void shouldReportErrorOnVisitorScanException() {
     TreeVisitor<InputFileContext> visitorFail = mock(TreeVisitor.class);
     doThrow(new RuntimeException("Exception when scan mock"))
@@ -200,7 +213,7 @@ abstract class AbstractAnalyzerTest {
   }
 
   @Test
-  void shouldReportIllegalStateExceptionWhenFailFastIsTrue() {
+  void shouldThrowFailFastExceptionWhenAVisitorFailsAndFailFastIsTrue() {
     TreeVisitor<InputFileContext> visitorFail = mock(TreeVisitor.class);
     doThrow(new RuntimeException("Exception when scan mock"))
       .when(visitorFail).scan(any(InputFileContext.class), any(Tree.class));
@@ -211,9 +224,22 @@ abstract class AbstractAnalyzerTest {
     context.setSettings(settings);
 
     assertThatThrownBy(() -> analyzer.analyseFiles(context, files, "iac"))
-      .isInstanceOf(IllegalStateException.class)
+      .isInstanceOf(FailFastException.class)
       .hasMessage("Exception when analyzing 'file.txt'");
     assertThat(logTester.logs(Level.WARN)).containsExactly("Cannot analyse 'file.txt': Exception when scan mock");
+  }
+
+  @Test
+  void shouldStopTheAnalysisWhenAVisitorThrowsAFailFastException() {
+    var failFast = new FailFastException("Failed to convert the embedded script", new IllegalStateException("invalid node"));
+    TreeVisitor<InputFileContext> visitorFail = mock(TreeVisitor.class);
+    doThrow(failFast).when(visitorFail).scan(any(InputFileContext.class), any(Tree.class));
+    Analyzer analyzer = analyzer(List.of(visitorFail), checksVisitor);
+    List<InputFile> files = List.of(fileWithContent);
+
+    assertThatThrownBy(() -> analyzer.analyseFiles(context, files, "iac")).isSameAs(failFast);
+    assertThat(context.allAnalysisErrors()).isEmpty();
+    assertThat(logTester.logs(Level.WARN)).isEmpty();
   }
 
   @Test

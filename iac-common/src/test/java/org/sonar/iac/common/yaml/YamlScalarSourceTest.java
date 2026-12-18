@@ -52,7 +52,7 @@ class YamlScalarSourceTest {
     assertThat(text.value()).isEqualTo(value);
     int start = value.indexOf("--insecure");
     var range = TextRanges.merge(text.ranges().subList(start, start + "--insecure".length()));
-    var lines = source.split("\n", -1);
+    var lines = source.split("\r\n|\r|\n", -1);
     assertThat(range.start().line()).isEqualTo(range.end().line());
     assertThat(lines[range.start().line() - 1].substring(range.start().lineOffset(), range.end().lineOffset())).isEqualTo(originalToken);
   }
@@ -75,7 +75,24 @@ class YamlScalarSourceTest {
       Arguments.of("\"echo \\U0001F600; curl --insecure\"", "echo 😀; curl --insecure", "--insecure"),
       Arguments.of("\"curl \\\n  --insecure\"", "curl --insecure", "--insecure"),
       Arguments.of("\"curl \\\r\n  --insecure\"", "curl --insecure", "--insecure"),
-      Arguments.of("|\r\n  echo 😀\r\n  curl --insecure", "echo 😀\ncurl --insecure\n", "--insecure"));
+      Arguments.of("|\r\n  echo 😀\r\n  curl --insecure", "echo 😀\ncurl --insecure\n", "--insecure"),
+      Arguments.of("|\r  echo 😀\r  curl --insecure", "echo 😀\ncurl --insecure\n", "--insecure"),
+      Arguments.of(">-\r  curl\r  --insecure", "curl --insecure", "--insecure"));
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"|", "|-", ">", "| # no content"})
+  void shouldDecodeABlockScalarWithoutContentAtTheEndOfTheFile(String header) {
+    var source = "command: " + header;
+    var tree = (MappingTree) new YamlParser().parse(source, null).documents().get(0);
+    var scalar = (ScalarTree) tree.elements().get(0).value();
+
+    var decoded = new YamlScalarSource(source).scalar(scalar);
+
+    assertThat(decoded).isNotNull();
+    assertThat(decoded.value()).isEmpty();
+    assertThat(decoded.ranges()).isEmpty();
+    assertThat(decoded.origin()).isEqualTo(scalar.textRange());
   }
 
   @ParameterizedTest

@@ -48,11 +48,18 @@ public class InputFileContext extends TreeContext {
   public final IacLanguage language;
 
   private final Set<RaisedIssue> raisedIssues = new HashSet<>();
+  private final Set<RaisedAnalysisError> raisedAnalysisErrors = new HashSet<>();
 
   public InputFileContext(SensorContext sensorContext, InputFile inputFile, IacLanguage language) {
     this.sensorContext = sensorContext;
     this.inputFile = inputFile;
     this.language = language;
+  }
+
+  /** Describes the analyzed file in log and error messages. */
+  @Override
+  public String toString() {
+    return inputFile.toString();
   }
 
   public void reportIssue(RuleKey ruleKey, @Nullable TextRange textRange, String message, List<SecondaryLocation> secondaryLocations) {
@@ -114,6 +121,12 @@ public class InputFileContext extends TreeContext {
   }
 
   public void reportAnalysisError(String message, @Nullable TextPointer location) {
+    // Part of a file may be analyzed more than once, such as an inline Dockerfile parsed again up to its build target in Compose.
+    var line = location == null ? null : location.line();
+    var lineOffset = location == null ? null : location.lineOffset();
+    if (!raisedAnalysisErrors.add(new RaisedAnalysisError(message, line, lineOffset))) {
+      return;
+    }
     NewAnalysisError error = sensorContext.newAnalysisError();
     error
       .message(message)
@@ -181,5 +194,8 @@ public class InputFileContext extends TreeContext {
   }
 
   record RaisedIssue(RuleKey ruleKey, @Nullable TextRange textRange, List<SecondaryLocation> secondaryLocations) {
+  }
+
+  record RaisedAnalysisError(String message, @Nullable Integer line, @Nullable Integer lineOffset) {
   }
 }

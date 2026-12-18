@@ -93,8 +93,21 @@ public final class YamlScalarSource {
       cursor = quoted ? (contentStart(raw) + 1) : contentStart(raw);
       limit = quoted ? (raw.length() - 1) : raw.length();
       if (style == ScalarTree.Style.LITERAL || style == ScalarTree.Style.FOLDED) {
-        cursor = raw.indexOf('\n') + 1;
+        cursor = contentAfterHeader(raw);
       }
+    }
+
+    // YAML also breaks lines on a lone CR, and a block scalar without content at the end of the file has no line break after its header.
+    private static int contentAfterHeader(String raw) {
+      for (int i = 0; i < raw.length(); i++) {
+        if (raw.charAt(i) == '\n') {
+          return i + 1;
+        }
+        if (raw.charAt(i) == '\r') {
+          return (i + 1 < raw.length() && raw.charAt(i + 1) == '\n') ? (i + 2) : (i + 1);
+        }
+      }
+      return raw.length();
     }
 
     private TextPointer pointer(int offset) {
