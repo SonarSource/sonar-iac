@@ -31,22 +31,22 @@ import static org.sonar.iac.common.checks.CommonTestUtils.TestTree.tree;
 
 class PolicyValidatorTest {
 
-  Tree POSITIVE_TREE = text("value");
-  Tree NEGATIVE_TREE = text("not_value");
-  Predicate<Tree> TEST_PREDICATE = tree -> tree instanceof TextTree && ((TextTree) tree).value().equals("value");
+  Tree positiveTree = text("value");
+  Tree negativeTree = text("not_value");
+  Predicate<Tree> testPredicate = tree -> tree instanceof TextTree && ((TextTree) tree).value().equals("value");
 
   @Test
   void exploreTestSingleTree() {
-    assertThat(PolicyValidator.explore(TEST_PREDICATE, POSITIVE_TREE)).isPresent().get().isEqualTo(POSITIVE_TREE);
-    assertThat(PolicyValidator.explore(TEST_PREDICATE, NEGATIVE_TREE)).isEmpty();
-    assertThat(PolicyValidator.explore(TEST_PREDICATE, tree())).isEmpty();
+    assertThat(PolicyValidator.explore(testPredicate, positiveTree)).isPresent().get().isEqualTo(positiveTree);
+    assertThat(PolicyValidator.explore(testPredicate, negativeTree)).isEmpty();
+    assertThat(PolicyValidator.explore(testPredicate, tree())).isEmpty();
   }
 
   @Test
   void exploreTestListElement() {
-    assertThat(PolicyValidator.explore(TEST_PREDICATE, list(POSITIVE_TREE))).isPresent().get().isEqualTo(POSITIVE_TREE);
-    assertThat(PolicyValidator.explore(TEST_PREDICATE, list(NEGATIVE_TREE, POSITIVE_TREE))).isPresent().get().isEqualTo(POSITIVE_TREE);
-    assertThat(PolicyValidator.explore(TEST_PREDICATE, list(NEGATIVE_TREE))).isEmpty();
+    assertThat(PolicyValidator.explore(testPredicate, list(positiveTree))).isPresent().get().isEqualTo(positiveTree);
+    assertThat(PolicyValidator.explore(testPredicate, list(negativeTree, positiveTree))).isPresent().get().isEqualTo(positiveTree);
+    assertThat(PolicyValidator.explore(testPredicate, list(negativeTree))).isEmpty();
   }
 
   @Test
