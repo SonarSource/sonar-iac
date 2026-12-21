@@ -27,46 +27,48 @@ class LineNumberCommentInserterTest {
 
   @Test
   void shouldAddCommentLineNumberForActualChart() {
-    String code = "apiVersion: v1\n" +
-      "kind: Pod\n" +
-      "metadata:\n" +
-      "  name: example\n" +
-      "{{ if .Values.service.annotations}}\n" +
-      "  annotations:\n" +
-      "    {{- range $key, $value := .Values.service.annotations }}\n" +
-      "    {{ $key }}: {{ $value | quote }}\n" +
-      "    {{- end }}\n" +
-      "{{- end }}\n" +
-      "spec:\n" +
-      "  containers:\n" +
-      "    - name: web\n" +
-      "      image: nginx\n" +
-      "      ports:\n" +
-      "        - name: web\n" +
-      "          containerPort: 80\n" +
-      "          protocol: TCP\n" +
-      "      securityContext:\n" +
-      "        allowPrivilegeEscalation: true # comment";
-    String expected = "apiVersion: v1 #1\n" +
-      "kind: Pod #2\n" +
-      "metadata: #3\n" +
-      "  name: example #4\n" +
-      "{{ if .Values.service.annotations}} #5\n" +
-      "  annotations: #6\n" +
-      "    {{- range $key, $value := .Values.service.annotations }} #7\n" +
-      "    {{ $key }}: {{ $value | quote }} #8\n" +
-      "    {{- end }} #9\n" +
-      "{{- end }} #10\n" +
-      "spec: #11\n" +
-      "  containers: #12\n" +
-      "    - name: web #13\n" +
-      "      image: nginx #14\n" +
-      "      ports: #15\n" +
-      "        - name: web #16\n" +
-      "          containerPort: 80 #17\n" +
-      "          protocol: TCP #18\n" +
-      "      securityContext: #19\n" +
-      "        allowPrivilegeEscalation: true # comment #20";
+    String code = """
+        apiVersion: v1
+        kind: Pod
+        metadata:
+          name: example
+        {{ if .Values.service.annotations}}
+          annotations:
+            {{- range $key, $value := .Values.service.annotations }}
+            {{ $key }}: {{ $value | quote }}
+            {{- end }}
+        {{- end }}
+        spec:
+          containers:
+            - name: web
+              image: nginx
+              ports:
+                - name: web
+                  containerPort: 80
+                  protocol: TCP
+              securityContext:
+                allowPrivilegeEscalation: true # comment""";
+    String expected = """
+        apiVersion: v1 #1
+        kind: Pod #2
+        metadata: #3
+          name: example #4
+        {{ if .Values.service.annotations}} #5
+          annotations: #6
+            {{- range $key, $value := .Values.service.annotations }} #7
+            {{ $key }}: {{ $value | quote }} #8
+            {{- end }} #9
+        {{- end }} #10
+        spec: #11
+          containers: #12
+            - name: web #13
+              image: nginx #14
+              ports: #15
+                - name: web #16
+                  containerPort: 80 #17
+                  protocol: TCP #18
+              securityContext: #19
+                allowPrivilegeEscalation: true # comment #20""";
     checkHelmProcessing(code, expected);
   }
 
