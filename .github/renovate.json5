@@ -63,6 +63,16 @@
       "groupSlug": "all-sonar-github-actions"
     },
     {
+      // Keep the floating v1 tag for release actions and reusable workflows.
+      "matchManagers": [
+        "github-actions"
+      ],
+      "matchPackageNames": [
+        "SonarSource/release-github-actions"
+      ],
+      "enabled": false
+    },
+    {
       "matchManagers": [
         "github-actions"
       ],
