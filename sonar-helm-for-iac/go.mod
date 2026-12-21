@@ -29,7 +29,7 @@ require (
 	github.com/spf13/cast v1.10.0 // indirect
 	go.yaml.in/yaml/v2 v2.4.5 // indirect
 	go.yaml.in/yaml/v3 v3.0.6 // indirect
-	golang.org/x/crypto v0.52.0 // indirect
+	golang.org/x/crypto v0.59.0 // indirect
 )
 
 // golang.org/x/net appears in the module graph only because golang.org/x/crypto requires it in its own go.mod.
@@ -38,4 +38,4 @@ require (
 // "exclude" matches one exact version: after updating golang.org/x/crypto, put here the golang.org/x/net version
 // that "go mod graph" reports, then run "go mod tidy".
 // Test_go_mod_graph_does_not_list_golang_org_x_net in src/dependencies_test.go fails until this is done.
-exclude golang.org/x/net v0.54.0
+exclude golang.org/x/net v0.62.0
