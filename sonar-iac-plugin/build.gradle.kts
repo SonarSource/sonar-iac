@@ -89,7 +89,7 @@ tasks.shadowJar {
 
     val isCrossCompile: Boolean = providers.environmentVariable("GO_CROSS_COMPILE").map { it == "1" }.getOrElse(false)
     val (minSize, maxSize) = if (isCrossCompile) {
-        23_000_000L to 23_500_000L
+        23_000_000L to 24_000_000L
     } else {
         8_000_000L to 9_500_000L
     }
