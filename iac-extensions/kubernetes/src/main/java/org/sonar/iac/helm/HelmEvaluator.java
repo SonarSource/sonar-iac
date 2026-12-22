@@ -49,6 +49,10 @@ public class HelmEvaluator implements Startable {
   private static final int PROCESS_TIMEOUT_SECONDS = 5;
   private static final int POOL_SHUTDOWN_TIMEOUT_SECONDS = 5;
   private static final int N_THREADS = 2;
+  private static final String MAX_MEMORY_ARGUMENT = "--max-memory-mb=";
+  // The Go runtime exits with 2 on a fatal error such as "runtime: out of memory"; 137 is SIGKILL, e.g. by the OOM killer
+  private static final int GO_RUNTIME_FATAL_EXIT_CODE = 2;
+  private static final int KILLED_EXIT_CODE = 137;
   private static final ThreadFactory THREAD_FACTORY = Thread.ofPlatform()
     .name("helm-evaluator-", 1)
     // Platform threads inherit daemon status and priority from the thread that creates them, and pool workers are
@@ -60,11 +64,11 @@ public class HelmEvaluator implements Startable {
   private final File workingDir;
   private final int processTimeoutSeconds;
   private final Set<Process> liveProcesses = ConcurrentHashMap.newKeySet();
-  // Bound by the component lifecycle: the thread pool in start(), the process builder in initialize()
+  // Bound by the component lifecycle: the thread pool in start(), the executable in initialize()
   @Nullable
   private ExecutorService processMonitor;
   @Nullable
-  private ProcessBuilder processBuilder;
+  private String executable;
   private volatile boolean stopped;
 
   public HelmEvaluator(TempFolder tempFolder) {
@@ -78,7 +82,7 @@ public class HelmEvaluator implements Startable {
   }
 
   public void initialize() throws IOException {
-    this.processBuilder = prepareProcessBuilder();
+    this.executable = prepareExecutable();
   }
 
   @Override
@@ -110,14 +114,14 @@ public class HelmEvaluator implements Startable {
     }
   }
 
-  public TemplateEvaluationResult evaluateTemplate(String path, String content, Map<String, String> templateDependencies) throws IOException {
+  public TemplateEvaluationResult evaluateTemplate(String path, String content, Map<String, String> templateDependencies, int maxMemoryMb) throws IOException {
     var monitor = Objects.requireNonNull(processMonitor, "HelmEvaluator must be started before evaluating a template");
     if (stopped) {
       // Without this guard, startProcess() would spawn a child that nothing destroys and the submit() calls below
       // would fail with a RejectedExecutionException, which none of the callers of this method handle
       throw abortedEvaluation();
     }
-    var process = startProcess();
+    var process = startProcess(maxMemoryMb);
     // Tracked until the process exits rather than until this method returns, so that stop() can still destroy it
     liveProcesses.add(process);
     process.onExit().thenRun(() -> liveProcesses.remove(process));
@@ -137,7 +141,7 @@ public class HelmEvaluator implements Startable {
       }
       if (rawEvaluationResult.length == 0) {
         if (!process.isAlive() && process.exitValue() != 0) {
-          throw new IllegalStateException(HELM_FOR_IAC_EXECUTABLE + " exited with non-zero exit code: " + process.exitValue() + ", possible serialization failure");
+          throw new IllegalStateException(exitCodeMessage(process.exitValue()));
         }
         throw new IllegalStateException("Empty evaluation result returned from " + HELM_FOR_IAC_EXECUTABLE);
       }
@@ -166,16 +170,29 @@ public class HelmEvaluator implements Startable {
     return new HelmEvaluationAbortedException(HELM_FOR_IAC_EXECUTABLE + " evaluation was aborted: the analyzer is shutting down");
   }
 
-  ProcessBuilder prepareProcessBuilder() throws IOException {
+  private static String exitCodeMessage(int exitCode) {
+    var prefix = HELM_FOR_IAC_EXECUTABLE + " exited with non-zero exit code: " + exitCode;
+    return switch (exitCode) {
+      case GO_RUNTIME_FATAL_EXIT_CODE -> prefix + ", possible out of memory failure or panic of the Go runtime";
+      case KILLED_EXIT_CODE -> prefix + ", the process was killed, possibly by the operating system because it ran out of memory";
+      default -> prefix + ", possible serialization failure";
+    };
+  }
+
+  String prepareExecutable() throws IOException {
     var suffix = OperatingSystemUtils.getCurrentPlatformIfSupported()
       .orElseThrow(() -> new IllegalStateException("HelmEvaluator is being initialized on an unsupported platform"));
     LOG.debug("Preparing Helm analysis for platform: {}", suffix);
-    var executable = ExecutableHelper.extractFromClasspath(workingDir, HELM_FOR_IAC_EXECUTABLE + "-" + suffix);
-    return new ProcessBuilder(executable);
+    return ExecutableHelper.extractFromClasspath(workingDir, HELM_FOR_IAC_EXECUTABLE + "-" + suffix);
   }
 
-  Process startProcess() throws IOException {
-    return Objects.requireNonNull(this.processBuilder, "HelmEvaluator must be initialized before evaluating a template").start();
+  ProcessBuilder processBuilder(int maxMemoryMb) {
+    var initializedExecutable = Objects.requireNonNull(this.executable, "HelmEvaluator must be initialized before evaluating a template");
+    return new ProcessBuilder(initializedExecutable, MAX_MEMORY_ARGUMENT + maxMemoryMb);
+  }
+
+  Process startProcess(int maxMemoryMb) throws IOException {
+    return processBuilder(maxMemoryMb).start();
   }
 
   void writeTemplateAndDependencies(Process process, String name, String content, Map<String, String> templateDependencies) throws IOException {
