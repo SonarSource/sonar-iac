@@ -110,6 +110,7 @@ public class KubernetesSensor extends AbstractYamlLanguageSensor {
       kustomizationReferencedFiles.size(), KUSTOMIZATION_SENSOR_NAME);
     var fileSystemProvider = createFileSystemProvider(sensorContext);
     if (shouldEnableHelmAnalysis(sensorContext) && helmProcessor == null) {
+      KubernetesSettings.warnOnInvalidHelmMaxMemory(sensorContext.config());
       LOG.debug("Initializing Helm processor");
       var helmFileSystem = new HelmFileSystem(fileSystemProvider);
       helmProcessor = new HelmProcessor(helmEvaluator, helmFileSystem, kubernetesParserStatistics);
