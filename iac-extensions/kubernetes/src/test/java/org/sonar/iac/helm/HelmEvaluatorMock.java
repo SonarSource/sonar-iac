@@ -32,7 +32,7 @@ public class HelmEvaluatorMock extends HelmEvaluator {
   }
 
   @Override
-  public TemplateEvaluationResult evaluateTemplate(String path, String content, Map<String, String> templateDependencies) {
+  public TemplateEvaluationResult evaluateTemplate(String path, String content, Map<String, String> templateDependencies, int maxMemoryMb) {
     var result = mock(TemplateEvaluationResult.class);
     when(result.getTemplate()).thenReturn(template);
     return result;
