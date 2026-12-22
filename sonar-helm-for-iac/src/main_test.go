@@ -675,7 +675,7 @@ func Test_Flushing_Logs_On_Failed_Template_Evaluation(t *testing.T) {
 	content := []byte("\x00\x00\x00\x0Dtemplate.yaml\x00\x00\x00\x0EapiVersion: v1\x00\x00\x00\x00")
 	setSourceInput(t, content)
 	loggingCollector = &TestLoggingCollector{Logs: []string{}}
-	main()
+	run(sourceInput, writeResult)
 
 	assert.Equal(t, 3, len(loggingCollector.GetLogs()))
 	assert.Equal(t, "Reading 14 bytes of file template.yaml from stdin\n", loggingCollector.GetLogs()[0])
@@ -688,7 +688,7 @@ func Test_Flushing_Logs_On_Read_Error(t *testing.T) {
 	content := []byte("\u0000\u0000\u0000\bfoo.yaml\u0000\u0000\u0000\u000EapiVersi")
 	setSourceInput(t, content)
 	loggingCollector = &TestLoggingCollector{Logs: []string{}}
-	main()
+	run(sourceInput, writeResult)
 
 	assert.Equal(t, 2, len(loggingCollector.GetLogs()))
 	assert.Equal(t, "Reading 14 bytes of file foo.yaml from stdin\n", loggingCollector.GetLogs()[0])

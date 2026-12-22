@@ -19,6 +19,7 @@ import (
 	"fmt"
 	"os"
 	"strings"
+	"sync"
 
 	"github.com/SonarSource/sonar-iac/sonar-helm-for-iac/src/converters"
 	pbstructs "github.com/SonarSource/sonar-iac/sonar-helm-for-iac/src/org.sonar.iac.helm"
@@ -32,7 +33,21 @@ var loggingCollector = converters.NewDefaultLoggingCollector()
 var sourceInput = os.Stdin
 
 func main() {
-	templateSources, processingError := converters.ReadAndValidateSources(sourceInput, &loggingCollector)
+	var resultWritten sync.Once
+	// Only the first result is written: the memory guard and run() must never write at the same time.
+	write := func(evaluatedTemplate string, ast *pbstructs.Tree, processingError error) {
+		resultWritten.Do(func() { writeResult(evaluatedTemplate, ast, processingError) })
+	}
+	startMemoryGuard(maxMemoryBytes(os.Args[1:]), memoryGuardInterval, func() {
+		write("", nil, errMemoryLimitExceeded)
+		os.Exit(0)
+	})
+
+	run(sourceInput, write)
+}
+
+func run(input *os.File, write func(string, *pbstructs.Tree, error)) {
+	templateSources, processingError := converters.ReadAndValidateSources(input, &loggingCollector)
 
 	evaluatedTemplate := ""
 	var ast *pbstructs.Tree
@@ -49,6 +64,11 @@ func main() {
 		loggingCollector.FlushLogs()
 	}
 
+	write(evaluatedTemplate, ast, processingError)
+}
+
+// writeResult serializes the result to stdout.
+func writeResult(evaluatedTemplate string, ast *pbstructs.Tree, processingError error) {
 	result, err := serializer.Serialize(evaluatedTemplate, ast, processingError)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "Failed to serialize evaluated template to Protobuf: %s\n", err.Error())

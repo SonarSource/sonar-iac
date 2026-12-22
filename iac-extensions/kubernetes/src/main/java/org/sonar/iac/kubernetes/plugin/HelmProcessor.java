@@ -109,7 +109,8 @@ public class HelmProcessor {
   String evaluateHelmTemplate(String path, HelmInputFileContext inputFileContext, String sourceWithComments, Map<String, String> templateDependencies) {
     var inputFile = inputFileContext.inputFile;
     try {
-      var templateEvaluationResult = helmEvaluator.evaluateTemplate(path, sourceWithComments, templateDependencies);
+      var templateEvaluationResult = helmEvaluator.evaluateTemplate(path, sourceWithComments, templateDependencies,
+        KubernetesSettings.helmMaxMemoryMb(inputFileContext.sensorContext.config()));
       inputFileContext.setGoTemplateTree(GoTemplateTreeImpl.fromPbTree(templateEvaluationResult.getAst(), sourceWithComments));
       return templateEvaluationResult.getTemplate();
     } catch (HelmEvaluationAbortedException e) {

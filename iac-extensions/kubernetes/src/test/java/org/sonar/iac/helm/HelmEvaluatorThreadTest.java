@@ -28,6 +28,7 @@ import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.api.parallel.Isolated;
 import org.slf4j.event.Level;
 import org.sonar.api.testfixtures.log.LogTesterJUnit5;
+import org.sonar.iac.kubernetes.plugin.KubernetesSettings;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
@@ -55,7 +56,7 @@ class HelmEvaluatorThreadTest {
     helmEvaluator.initialize();
 
     var templateDependencies = Map.of("values.yaml", "container:\n  port: 8080", "Chart.yaml", "name: foo");
-    helmEvaluator.evaluateTemplate("templates/my_file.yaml", "containerPort: {{ .Values.container.port }}", templateDependencies);
+    helmEvaluator.evaluateTemplate("templates/my_file.yaml", "containerPort: {{ .Values.container.port }}", templateDependencies, KubernetesSettings.HELM_MAX_MEMORY_DEFAULT_MB);
     helmEvaluator.stop();
     // pollInSameThread(): the default Awaitility poll executor runs the condition on its own
     // background thread, which would itself show up in activeCreatedThreadsName() and break this check.
