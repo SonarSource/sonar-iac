@@ -23,6 +23,7 @@ import org.sonar.iac.helm.HelmEvaluator;
 import org.sonar.iac.helm.HelmEvaluatorTestUtils;
 import org.sonar.iac.helm.tree.api.GoTemplateTree;
 import org.sonar.iac.helm.tree.impl.GoTemplateTreeImpl;
+import org.sonar.iac.kubernetes.plugin.KubernetesSettings;
 
 public class GoAstCreator {
   private final HelmEvaluator helmEvaluator;
@@ -35,7 +36,7 @@ public class GoAstCreator {
 
   public GoTemplateTree goAstFromSource(String source, String valuesFileContent, String chartFileContent) throws IOException {
     var templateDependencies = Map.of("values.yaml", valuesFileContent, "Chart.yaml", chartFileContent);
-    var evaluationResult = helmEvaluator.evaluateTemplate("templates/test.yaml", source, templateDependencies);
+    var evaluationResult = helmEvaluator.evaluateTemplate("templates/test.yaml", source, templateDependencies, KubernetesSettings.HELM_MAX_MEMORY_DEFAULT_MB);
 
     return GoTemplateTreeImpl.fromPbTree(evaluationResult.getAst(), source);
   }
