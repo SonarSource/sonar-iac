@@ -20,7 +20,6 @@ import com.google.protobuf.InvalidProtocolBufferException;
 import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
-import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
@@ -43,11 +42,13 @@ import org.slf4j.event.Level;
 import org.sonar.api.testfixtures.log.LogTesterJUnit5;
 import org.sonar.iac.helm.protobuf.TemplateEvaluationResult;
 import org.sonar.iac.helm.utils.ExecutableHelper;
+import org.sonar.iac.kubernetes.plugin.KubernetesSettings;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.doReturn;
@@ -65,6 +66,8 @@ class HelmEvaluatorTest {
 
   @RegisterExtension
   public LogTesterJUnit5 logTester = new LogTesterJUnit5().setLevel(Level.DEBUG);
+  private static final int MAX_MEMORY_MB = KubernetesSettings.HELM_MAX_MEMORY_DEFAULT_MB;
+
   private HelmEvaluator helmEvaluator;
   private final List<CompletableFuture<Process>> pendingProcessExits = new CopyOnWriteArrayList<>();
 
@@ -122,10 +125,10 @@ class HelmEvaluatorTest {
     helmEvaluatorSpy.stop();
 
     var templateDependencies = Map.<String, String>of();
-    assertThatThrownBy(() -> helmEvaluatorSpy.evaluateTemplate("/foo/bar/baz.yaml", "", templateDependencies))
+    assertThatThrownBy(() -> helmEvaluatorSpy.evaluateTemplate("/foo/bar/baz.yaml", "", templateDependencies, MAX_MEMORY_MB))
       .isInstanceOf(HelmEvaluationAbortedException.class)
       .hasMessage("sonar-helm-for-iac evaluation was aborted: the analyzer is shutting down");
-    verify(helmEvaluatorSpy, never()).startProcess();
+    verify(helmEvaluatorSpy, never()).startProcess(anyInt());
   }
 
   @Test
@@ -133,11 +136,11 @@ class HelmEvaluatorTest {
     var process = mockRunningProcess();
     when(process.getErrorStream()).thenReturn(InputStream.nullInputStream());
     var helmEvaluatorSpy = spy(this.helmEvaluator);
-    doReturn(process).when(helmEvaluatorSpy).startProcess();
+    doReturn(process).when(helmEvaluatorSpy).startProcess(anyInt());
     doThrow(new IOException("Broken pipe")).when(helmEvaluatorSpy).writeTemplateAndDependencies(any(), any(), any(), any());
 
     var templateDependencies = Map.<String, String>of();
-    assertThatThrownBy(() -> helmEvaluatorSpy.evaluateTemplate("/foo/bar/baz.yaml", "", templateDependencies))
+    assertThatThrownBy(() -> helmEvaluatorSpy.evaluateTemplate("/foo/bar/baz.yaml", "", templateDependencies, MAX_MEMORY_MB))
       .isInstanceOf(IOException.class);
 
     // the process never got its complete input, so it must not be left running until the timeout
@@ -153,11 +156,11 @@ class HelmEvaluatorTest {
       when(ExecutableHelper.readProcessOutput(any())).thenReturn(new byte[0]);
       var helmEvaluatorSpy = spy(this.helmEvaluator);
       var process = mockRunningProcess();
-      doReturn(process).when(helmEvaluatorSpy).startProcess();
+      doReturn(process).when(helmEvaluatorSpy).startProcess(anyInt());
       doNothing().when(helmEvaluatorSpy).writeTemplateAndDependencies(any(), any(), any(), any());
 
       var templateDependencies = Map.<String, String>of();
-      assertThatThrownBy(() -> helmEvaluatorSpy.evaluateTemplate("/foo/bar/baz.yaml", "", templateDependencies))
+      assertThatThrownBy(() -> helmEvaluatorSpy.evaluateTemplate("/foo/bar/baz.yaml", "", templateDependencies, MAX_MEMORY_MB))
         .isInstanceOf(IllegalStateException.class)
         .isNotInstanceOf(HelmEvaluationAbortedException.class)
         .hasMessage("Empty evaluation result returned from sonar-helm-for-iac");
@@ -211,7 +214,7 @@ class HelmEvaluatorTest {
       var helmEvaluatorSpy = spyEvaluatorStarting(process);
 
       var templateDependencies = Map.<String, String>of();
-      assertThatThrownBy(() -> helmEvaluatorSpy.evaluateTemplate("/foo/bar/baz.yaml", "", templateDependencies))
+      assertThatThrownBy(() -> helmEvaluatorSpy.evaluateTemplate("/foo/bar/baz.yaml", "", templateDependencies, MAX_MEMORY_MB))
         .hasMessage("Empty evaluation result returned from sonar-helm-for-iac");
     }
   }
@@ -225,7 +228,7 @@ class HelmEvaluatorTest {
   @RetryingTest(maxAttempts = 3)
   void shouldThrowIfGoBinaryNotFoundChartYaml() {
     var templateDependencies = Map.<String, String>of();
-    assertThatThrownBy(() -> helmEvaluator.evaluateTemplate("/foo/bar/baz.yaml", "", templateDependencies))
+    assertThatThrownBy(() -> helmEvaluator.evaluateTemplate("/foo/bar/baz.yaml", "", templateDependencies, MAX_MEMORY_MB))
       .isInstanceOf(IllegalStateException.class)
       .hasMessage("Evaluation error in Go library: source file Chart.yaml not found");
 
@@ -234,22 +237,45 @@ class HelmEvaluatorTest {
       .contains("[sonar-helm-for-iac] Exception encountered, printing recorded logs");
   }
 
-  @Test
-  void shouldThrowIfGoBinaryReturnsNonZero() throws IOException {
+  @ParameterizedTest
+  @CsvSource(delimiter = '|', textBlock = """
+    1   | sonar-helm-for-iac exited with non-zero exit code: 1, possible serialization failure
+    2   | sonar-helm-for-iac exited with non-zero exit code: 2, possible out of memory failure or panic of the Go runtime
+    137 | sonar-helm-for-iac exited with non-zero exit code: 137, the process was killed, possibly by the operating system because it ran out of memory
+    """)
+  void shouldThrowIfGoBinaryReturnsNonZero(int exitCode, String expectedMessage) throws IOException {
     try (var ignored = mockStatic(ExecutableHelper.class)) {
       when(ExecutableHelper.readProcessOutput(any())).thenReturn(new byte[0]);
       var helmEvaluatorSpy = spy(this.helmEvaluator);
       var process = mockRunningProcess();
       when(process.isAlive()).thenReturn(false);
-      when(process.exitValue()).thenReturn(1);
-      doReturn(process).when(helmEvaluatorSpy).startProcess();
+      when(process.exitValue()).thenReturn(exitCode);
+      doReturn(process).when(helmEvaluatorSpy).startProcess(anyInt());
       doNothing().when(helmEvaluatorSpy).writeTemplateAndDependencies(any(), any(), any(), any());
 
       var templateDependencies = Map.<String, String>of();
-      assertThatThrownBy(() -> helmEvaluatorSpy.evaluateTemplate("/foo/bar/baz.yaml", "", templateDependencies))
+      assertThatThrownBy(() -> helmEvaluatorSpy.evaluateTemplate("/foo/bar/baz.yaml", "", templateDependencies, MAX_MEMORY_MB))
         .isInstanceOf(IllegalStateException.class)
-        .hasMessage("sonar-helm-for-iac exited with non-zero exit code: 1, possible serialization failure");
+        .hasMessage(expectedMessage);
     }
+  }
+
+  @RetryingTest(maxAttempts = 3)
+  void shouldFailEvaluationExceedingMaxMemory() {
+    var template = "{{ $x := \"a\" }}{{ range until 31 }}{{ $x = join \"\" (list $x $x) }}{{ end }}";
+    var templateDependencies = Map.of("values.yaml", "", "Chart.yaml", "name: foo\n");
+
+    assertThatThrownBy(() -> helmEvaluator.evaluateTemplate("templates/baz.yaml", template, templateDependencies, 128))
+      .isInstanceOf(IllegalStateException.class)
+      .hasMessage("Evaluation error in Go library: template evaluation exceeds the maximum allowed memory");
+  }
+
+  @Test
+  void shouldPassMaxMemoryArgumentToGoBinary() {
+    var command = helmEvaluator.processBuilder(128).command();
+
+    assertThat(command).hasSize(2);
+    assertThat(command.get(1)).isEqualTo("--max-memory-mb=128");
   }
 
   @Test
@@ -260,11 +286,11 @@ class HelmEvaluatorTest {
       var process = mockRunningProcess();
       when(process.isAlive()).thenReturn(false);
       when(process.exitValue()).thenReturn(0);
-      doReturn(process).when(helmEvaluatorSpy).startProcess();
+      doReturn(process).when(helmEvaluatorSpy).startProcess(anyInt());
       doNothing().when(helmEvaluatorSpy).writeTemplateAndDependencies(any(), any(), any(), any());
 
       var templateDependencies = Map.of("values.yaml", "");
-      assertThatThrownBy(() -> helmEvaluatorSpy.evaluateTemplate("/foo/bar/baz.yaml", "", templateDependencies))
+      assertThatThrownBy(() -> helmEvaluatorSpy.evaluateTemplate("/foo/bar/baz.yaml", "", templateDependencies, MAX_MEMORY_MB))
         .isInstanceOf(IllegalStateException.class)
         .hasMessage("Empty evaluation result returned from sonar-helm-for-iac");
     }
@@ -273,7 +299,7 @@ class HelmEvaluatorTest {
   @RetryingTest(maxAttempts = 3)
   void shouldThrowIfGoReturnsError() {
     var templateDependencies = Map.of("values.yaml", "container:\n  port: 8080");
-    assertThatThrownBy(() -> helmEvaluator.evaluateTemplate("/foo/bar/baz.yaml", "containerPort: {{ .Values.", templateDependencies))
+    assertThatThrownBy(() -> helmEvaluator.evaluateTemplate("/foo/bar/baz.yaml", "containerPort: {{ .Values.", templateDependencies, MAX_MEMORY_MB))
       .isInstanceOf(IllegalStateException.class);
     assertThat(logTester.logs(Level.DEBUG))
       .contains("[sonar-helm-for-iac]   Reading 26 bytes of file /foo/bar/baz.yaml from stdin");
@@ -285,14 +311,11 @@ class HelmEvaluatorTest {
       when(TemplateEvaluationResult.parseFrom(any(byte[].class))).thenThrow(new InvalidProtocolBufferException("Invalid input"));
       var helmEvaluatorSpy = spy(this.helmEvaluator);
       when(ExecutableHelper.readProcessOutput(any())).thenReturn(new byte[1]);
-      var pb = mock(ProcessBuilder.class);
-      when(pb.command()).thenReturn(Collections.emptyList());
-      doReturn(pb).when(helmEvaluatorSpy).prepareProcessBuilder();
-      doReturn(mockRunningProcess()).when(helmEvaluatorSpy).startProcess();
+      doReturn(mockRunningProcess()).when(helmEvaluatorSpy).startProcess(anyInt());
       doNothing().when(helmEvaluatorSpy).writeTemplateAndDependencies(any(), any(), any(), any());
 
       var templateDependencies = Map.<String, String>of();
-      assertThatThrownBy(() -> helmEvaluatorSpy.evaluateTemplate("/foo/bar/baz.yaml", "", templateDependencies))
+      assertThatThrownBy(() -> helmEvaluatorSpy.evaluateTemplate("/foo/bar/baz.yaml", "", templateDependencies, MAX_MEMORY_MB))
         .isInstanceOf(IllegalStateException.class)
         .hasMessage("Deserialization error");
     }
@@ -301,7 +324,7 @@ class HelmEvaluatorTest {
   @Test
   void shouldEvaluateTemplate() throws IOException {
     var templateDependencies = Map.of("values.yaml", "container:\n  port: 8080", "Chart.yaml", "name: foo");
-    var evaluationResult = helmEvaluator.evaluateTemplate("templates/baz.yaml", "containerPort: {{ .Values.container.port }}", templateDependencies);
+    var evaluationResult = helmEvaluator.evaluateTemplate("templates/baz.yaml", "containerPort: {{ .Values.container.port }}", templateDependencies, MAX_MEMORY_MB);
 
     assertThat(evaluationResult.getTemplate()).contains("containerPort: 8080");
     assertThat(logTester.logs()).noneMatch(log -> log.startsWith("[sonar-helm-for-iac]"));
@@ -310,7 +333,7 @@ class HelmEvaluatorTest {
   @Test
   void shouldEvaluateInputsWithTrailingNewline() throws IOException {
     var evaluationResult = helmEvaluator.evaluateTemplate("templates/baz.yaml", "containerPort: {{ .Values.container.port }}\n   \n",
-      Map.of("values.yaml", "container:\n  port: 8080\n\n", "Chart.yaml", "name: foo\n\n"));
+      Map.of("values.yaml", "container:\n  port: 8080\n\n", "Chart.yaml", "name: foo\n\n"), MAX_MEMORY_MB);
 
     assertThat(evaluationResult.getTemplate()).contains("containerPort: 8080");
     assertThat(logTester.logs())
@@ -321,7 +344,7 @@ class HelmEvaluatorTest {
   @Test
   void shouldEvaluateTemplateWithoutValuesYaml() throws IOException {
     var templateDependencies = Map.of("Chart.yaml", "name: foo");
-    var evaluationResult = helmEvaluator.evaluateTemplate("templates/baz.yaml", "value: {{ print \"true\" }}", templateDependencies);
+    var evaluationResult = helmEvaluator.evaluateTemplate("templates/baz.yaml", "value: {{ print \"true\" }}", templateDependencies, MAX_MEMORY_MB);
 
     assertThat(evaluationResult.getTemplate()).contains("value: true");
     assertThat(logTester.logs()).noneMatch(log -> log.startsWith("[sonar-helm-for-iac]"));
@@ -331,7 +354,7 @@ class HelmEvaluatorTest {
   void shouldFailOnTemplateWithoutValuesYamlThatUsesValues() {
     var templateDependencies = Map.of("Chart.yaml", "name: foo");
 
-    assertThatThrownBy(() -> helmEvaluator.evaluateTemplate("templates/baz.yaml", "value: {{ .Values.container.port }}", templateDependencies))
+    assertThatThrownBy(() -> helmEvaluator.evaluateTemplate("templates/baz.yaml", "value: {{ .Values.container.port }}", templateDependencies, MAX_MEMORY_MB))
       .isInstanceOf(IllegalStateException.class)
       .hasMessageContaining("Evaluation error in Go library: template: foo/templates/baz.yaml:1:10: " +
         "executing \"foo/templates/baz.yaml\" at <.Values.container.port>: nil pointer evaluating interface {}.port");
@@ -377,7 +400,7 @@ class HelmEvaluatorTest {
 
   private HelmEvaluator spyEvaluatorStarting(Process process) throws IOException {
     var helmEvaluatorSpy = spy(this.helmEvaluator);
-    doReturn(process).when(helmEvaluatorSpy).startProcess();
+    doReturn(process).when(helmEvaluatorSpy).startProcess(anyInt());
     doNothing().when(helmEvaluatorSpy).writeTemplateAndDependencies(any(), any(), any(), any());
     return helmEvaluatorSpy;
   }
@@ -386,7 +409,7 @@ class HelmEvaluatorTest {
     var thrown = new AtomicReference<Throwable>();
     var thread = new Thread(() -> {
       try {
-        evaluator.evaluateTemplate("/foo/bar/baz.yaml", "", Map.of());
+        evaluator.evaluateTemplate("/foo/bar/baz.yaml", "", Map.of(), MAX_MEMORY_MB);
       } catch (Exception e) {
         thrown.set(e);
       }

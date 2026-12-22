@@ -28,6 +28,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.sonar.iac.helm.HelmEvaluator;
 import org.sonar.iac.helm.HelmEvaluatorTestUtils;
+import org.sonar.iac.kubernetes.plugin.KubernetesSettings;
 
 class RequiredTest {
   @TempDir
@@ -60,7 +61,8 @@ class RequiredTest {
   void requireWithoutValueShouldThrowIllegalStateException() {
     var templateDependencies = Map.of("values.yaml", "var1: myVal", "Chart.yaml", "name: foo");
     Assertions
-      .assertThatThrownBy(() -> helmEvaluator.evaluateTemplate("templates/baz.yaml", "field: {{ required \"Missing mandatory var2 values!\" .Values.var2 }}", templateDependencies))
+      .assertThatThrownBy(() -> helmEvaluator.evaluateTemplate("templates/baz.yaml", "field: {{ required \"Missing mandatory var2 values!\" .Values.var2 }}", templateDependencies,
+        KubernetesSettings.HELM_MAX_MEMORY_DEFAULT_MB))
       .isInstanceOf(IllegalStateException.class)
       .hasMessageContaining("error calling required: Missing mandatory var2 values!");
   }
@@ -68,7 +70,8 @@ class RequiredTest {
   @Test
   void requireWithValueShouldBeProcessedNormally() throws IOException {
     var templateDependencies = Map.of("values.yaml", "var1: myVal", "Chart.yaml", "name: foo");
-    var evaluationResult = helmEvaluator.evaluateTemplate("templates/baz.yaml", "field: {{ required \"Missing mandatory var2 values!\" .Values.var1 }}", templateDependencies);
+    var evaluationResult = helmEvaluator.evaluateTemplate("templates/baz.yaml", "field: {{ required \"Missing mandatory var2 values!\" .Values.var1 }}", templateDependencies,
+      KubernetesSettings.HELM_MAX_MEMORY_DEFAULT_MB);
 
     Assertions.assertThat(evaluationResult.getTemplate()).contains("field: myVal");
   }
