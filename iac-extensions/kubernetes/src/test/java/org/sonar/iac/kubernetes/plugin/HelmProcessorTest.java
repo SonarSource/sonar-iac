@@ -45,6 +45,7 @@ import org.sonar.iac.helm.HelmFileSystem;
 import org.sonar.iac.helm.protobuf.TemplateEvaluationResult;
 import org.sonar.iac.kubernetes.plugin.filesystem.DefaultFileSystemProvider;
 import org.sonar.iac.kubernetes.visitors.HelmInputFileContext;
+import org.sonar.scanner.plugin.api.impl.config.MapSettings;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -57,6 +58,7 @@ import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.spy;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.sonar.iac.common.filesystem.FileSystemUtils.retrieveHelmProjectFolder;
 
@@ -65,7 +67,7 @@ class HelmProcessorTest {
 
   @TempDir
   static Path tempDir;
-  private final InputFile DEFAULT_INPUT_FILE = IacTestUtils.inputFile("helm/templates/pod.yaml", tempDir, "", "kubernetes");
+  private final InputFile defaultInputFile = IacTestUtils.inputFile("helm/templates/pod.yaml", tempDir, "", "kubernetes");
   private HelmInputFileContext defaultInputFileContext;
 
   @RegisterExtension
@@ -75,7 +77,7 @@ class HelmProcessorTest {
   void setUp() {
     try (var ignored = mockStatic(FileSystemUtils.class)) {
       when(retrieveHelmProjectFolder(any(), any())).thenReturn(tempDir);
-      defaultInputFileContext = new HelmInputFileContext(mock(SensorContext.class), DEFAULT_INPUT_FILE, null);
+      defaultInputFileContext = new HelmInputFileContext(sensorContextWithConfig(new MapSettings()), defaultInputFile, null);
     }
   }
 
@@ -146,12 +148,12 @@ class HelmProcessorTest {
 
     var processedFile = IacTestUtils.inputFile("templates/pod.yaml", baseDir);
 
-    var helmEvaluator = HelmEvaluatorMock.builder()
+    var helmEvaluatorMock = HelmEvaluatorMock.builder()
       .setResultTemplate(processedFile.contents())
       .build();
 
     var fileContext = new HelmInputFileContext(context, inputFile, null);
-    var processor = new HelmProcessor(helmEvaluator, helmFileSystem, mock(KubernetesParserStatistics.class));
+    var processor = new HelmProcessor(helmEvaluatorMock, helmFileSystem, mock(KubernetesParserStatistics.class));
     processor.initialize();
 
     var result = processor.processHelmTemplate(inputFile.contents(), fileContext);
@@ -205,11 +207,35 @@ class HelmProcessorTest {
     Map<String, String> templateDependencies = new HashMap<>();
 
     var inputFileContext = mockInputFileContext("chart/templates/foo.yaml", content);
-    when(helmEvaluator.evaluateTemplate(any(), any(), anyMap())).thenReturn(templateEvaluationResult);
+    when(helmEvaluator.evaluateTemplate(any(), any(), anyMap(), anyInt())).thenReturn(templateEvaluationResult);
 
     assertDoesNotThrow(() -> {
       helmProcessor.evaluateHelmTemplate(path, inputFileContext, content, templateDependencies);
     });
+  }
+
+  @Test
+  void evaluateHelmTemplateShouldPassConfiguredMaxMemoryToEvaluator() throws IOException {
+    var helmProcessor = getHelmProcessor();
+    var settings = new MapSettings().setProperty(KubernetesSettings.HELM_MAX_MEMORY_KEY, "512");
+    var inputFileContext = mockInputFileContext("chart/templates/foo.yaml", "content", settings);
+    var templateEvaluationResult = mock(TemplateEvaluationResult.class);
+    when(helmEvaluator.evaluateTemplate(any(), any(), anyMap(), anyInt())).thenReturn(templateEvaluationResult);
+
+    helmProcessor.evaluateHelmTemplate("path", inputFileContext, "content", new HashMap<>());
+
+    verify(helmEvaluator).evaluateTemplate("path", "content", Map.of(), 512);
+  }
+
+  @Test
+  void evaluateHelmTemplateShouldPassDefaultMaxMemoryToEvaluatorWhenNotConfigured() throws IOException {
+    var helmProcessor = getHelmProcessor();
+    var templateEvaluationResult = mock(TemplateEvaluationResult.class);
+    when(helmEvaluator.evaluateTemplate(any(), any(), anyMap(), anyInt())).thenReturn(templateEvaluationResult);
+
+    helmProcessor.evaluateHelmTemplate("path", defaultInputFileContext, "content", new HashMap<>());
+
+    verify(helmEvaluator).evaluateTemplate("path", "content", Map.of(), KubernetesSettings.HELM_MAX_MEMORY_DEFAULT_MB);
   }
 
   @ParameterizedTest
@@ -219,7 +245,7 @@ class HelmProcessorTest {
     String path = "path";
     String content = "content";
     Map<String, String> templateDependencies = new HashMap<>();
-    when(helmEvaluator.evaluateTemplate(any(), any(), anyMap())).thenThrow(exception);
+    when(helmEvaluator.evaluateTemplate(any(), any(), anyMap(), anyInt())).thenThrow(exception);
 
     assertThatThrownBy(() -> helmProcessor.evaluateHelmTemplate(path, defaultInputFileContext, content, templateDependencies))
       .isInstanceOf(ParseException.class)
@@ -230,7 +256,7 @@ class HelmProcessorTest {
   void evaluateHelmTemplateShouldSkipTheFileWhenTheEvaluationWasAborted() throws IOException {
     var helmProcessor = getHelmProcessor();
     Map<String, String> templateDependencies = new HashMap<>();
-    when(helmEvaluator.evaluateTemplate(any(), any(), anyMap()))
+    when(helmEvaluator.evaluateTemplate(any(), any(), anyMap(), anyInt()))
       .thenThrow(new HelmEvaluationAbortedException("sonar-helm-for-iac evaluation was aborted: the analyzer is shutting down"));
 
     var evaluatedTemplate = helmProcessor.evaluateHelmTemplate("path", defaultInputFileContext, "content", templateDependencies);
@@ -262,11 +288,21 @@ class HelmProcessorTest {
     return processor;
   }
 
+  private static SensorContext sensorContextWithConfig(MapSettings settings) {
+    var sensorContext = mock(SensorContext.class);
+    when(sensorContext.config()).thenReturn(settings.asConfig());
+    return sensorContext;
+  }
+
   private static HelmInputFileContext mockInputFileContext(String filename, String content) throws IOException {
+    return mockInputFileContext(filename, content, new MapSettings());
+  }
+
+  private static HelmInputFileContext mockInputFileContext(String filename, String content, MapSettings settings) throws IOException {
     var inputFile = mockInputFile(filename, content);
     try (var ignored = mockStatic(FileSystemUtils.class)) {
       when(retrieveHelmProjectFolder(any(), any())).thenReturn(Path.of("/chart"));
-      return new HelmInputFileContext(mock(SensorContext.class), inputFile, null);
+      return new HelmInputFileContext(sensorContextWithConfig(settings), inputFile, null);
     }
   }
 
