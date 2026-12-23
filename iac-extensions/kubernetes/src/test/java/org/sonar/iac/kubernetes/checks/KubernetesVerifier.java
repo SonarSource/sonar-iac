@@ -194,7 +194,7 @@ public class KubernetesVerifier {
     HelmEvaluator helmEvaluator = HelmEvaluatorTestUtils.helmEvaluator(temporaryDirectory);
     HelmFileSystem helmFileSystem = new HelmFileSystem(new DefaultFileSystemProvider(SENSOR_CONTEXT.fileSystem()));
     HelmProcessor helmProcessor = new HelmProcessor(helmEvaluator, helmFileSystem, new KubernetesParserStatistics());
-    helmProcessor.initialize();
+    helmProcessor.initialize(SENSOR_CONTEXT);
     helmEvaluator.start();
     HelmParser helmParser = new HelmParser(helmProcessor);
     temporaryDirectory.deleteOnExit();

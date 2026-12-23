@@ -17,7 +17,10 @@
 package org.sonar.iac.helm;
 
 import java.io.File;
+import org.sonar.api.batch.sensor.SensorContext;
 import org.sonar.scanner.plugin.api.impl.utils.DefaultTempFolder;
+
+import static org.mockito.Mockito.mock;
 
 public final class HelmEvaluatorTestUtils {
 
@@ -28,10 +31,15 @@ public final class HelmEvaluatorTestUtils {
    */
   static final int TEST_PROCESS_TIMEOUT_SECONDS = 60;
 
+  /**
+   * The executable of the tests comes from the classpath, which does not depend on the context.
+   */
+  public static final SensorContext SENSOR_CONTEXT = mock(SensorContext.class);
+
   private HelmEvaluatorTestUtils() {
   }
 
   public static HelmEvaluator helmEvaluator(File workingDir) {
-    return new HelmEvaluator(new DefaultTempFolder(workingDir, false), TEST_PROCESS_TIMEOUT_SECONDS);
+    return new HelmEvaluator(new DefaultTempFolder(workingDir, false), new ClasspathHelmExecutableProvider(), TEST_PROCESS_TIMEOUT_SECONDS);
   }
 }
