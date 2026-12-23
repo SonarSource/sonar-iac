@@ -17,6 +17,7 @@
 package org.sonar.iac.common.filesystem;
 
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.net.URI;
 import java.nio.file.FileSystemNotFoundException;
 import java.nio.file.Files;
@@ -24,8 +25,10 @@ import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.util.ArrayDeque;
 import java.util.Deque;
+import java.util.List;
 import java.util.Optional;
 import java.util.function.Predicate;
+import java.util.stream.Stream;
 
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
@@ -76,6 +79,35 @@ public class FileSystemUtils {
       return Optional.empty();
     }
     return resolveIndexedFile(sensorContext.fileSystem(), candidate, canonicalCandidate);
+  }
+
+  /**
+   * Lists the indexed files directly in {@code directory}, relative to {@code workingDirectory}, whose name matches {@code fileName}.
+   * Each result is a reference that {@link #resolveReferencedFile} accepts, sorted by name. Empty when {@code resolveReferencedFile} would refuse
+   * the directory or the directory cannot be read.
+   */
+  public static List<String> listReferencedFiles(SensorContext sensorContext, @Nullable Path workingDirectory, String directory, Predicate<String> fileName) {
+    var target = directory.isEmpty() ? "." : directory;
+    if (workingDirectory == null || SonarRuntimeUtils.isSonarLintContext(sensorContext.runtime()) || !isLocalReference(target)) {
+      return List.of();
+    }
+    var candidate = workingDirectory.resolve(target).normalize();
+    if (!canonical(candidate).startsWith(canonical(workingDirectory))) {
+      return List.of();
+    }
+    var prefix = directory.isEmpty() || directory.endsWith("/") ? directory : (directory + "/");
+    try (Stream<Path> children = Files.list(candidate)) {
+      return children
+        .map(child -> child.getFileName().toString())
+        .filter(fileName)
+        .sorted()
+        .map(name -> prefix + name)
+        .filter(reference -> resolveReferencedFile(sensorContext, workingDirectory, reference).isPresent())
+        .toList();
+    } catch (IOException | UncheckedIOException e) {
+      LOG.debug("Could not list referenced directory {}", candidate, e);
+      return List.of();
+    }
   }
 
   /**
