@@ -114,7 +114,7 @@ public class KubernetesSensor extends AbstractYamlLanguageSensor {
       LOG.debug("Initializing Helm processor");
       var helmFileSystem = new HelmFileSystem(fileSystemProvider);
       helmProcessor = new HelmProcessor(helmEvaluator, helmFileSystem, kubernetesParserStatistics);
-      helmProcessor.initialize();
+      helmProcessor.initialize(sensorContext);
     } else {
       LOG.debug("Skipping initialization of Helm processor");
     }

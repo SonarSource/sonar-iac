@@ -20,6 +20,9 @@ import java.io.ByteArrayInputStream;
 import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.attribute.PosixFilePermissions;
 import org.apache.commons.io.FileUtils;
 import org.assertj.core.api.Assertions;
 import org.junit.jupiter.api.AfterAll;
@@ -31,6 +34,7 @@ import org.junit.jupiter.api.extension.RegisterExtension;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.FieldSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.slf4j.event.Level;
 import org.sonar.api.testfixtures.log.LogTesterJUnit5;
 
@@ -123,6 +127,48 @@ class ExecutableHelperTest {
     ExecutableHelper.readProcessErrorOutput(process);
 
     assertThat(logTester.logs()).contains("Error reading process error output for sonar-helm-for-iac");
+  }
+
+  @Test
+  void shouldFindExecutableOfHostOnClasspath() {
+    var executable = "sonar-helm-for-iac-" + OperatingSystemUtils.getCurrentPlatformIfSupported().orElseThrow();
+
+    assertThat(ExecutableHelper.isOnClasspath(executable)).isTrue();
+    assertThat(ExecutableHelper.isOnClasspath("sonar-helm-for-iac-unknown-platform")).isFalse();
+  }
+
+  @Test
+  @DisabledOnOs(value = OS.WINDOWS, disabledReason = "Every file can be executed on Windows")
+  void shouldMakeFileExecutable() throws IOException {
+    var file = Files.writeString(tempDir.toPath().resolve("not-executable"), "content");
+    Files.setPosixFilePermissions(file, PosixFilePermissions.fromString("rw-r--r--"));
+
+    ExecutableHelper.makeExecutable(file);
+
+    assertThat(Files.getPosixFilePermissions(file)).isEqualTo(PosixFilePermissions.fromString("rwxr--r--"));
+  }
+
+  @Test
+  void shouldReadPluginVersionWrittenByTheBuild() {
+    assertThat(ExecutableHelper.pluginVersion()).hasValueSatisfying(version -> assertThat(version).isNotBlank().doesNotContain("$"));
+  }
+
+  @Test
+  void shouldReadPluginVersion() throws IOException {
+    var properties = "# comment\nversion=1.2.3.4567\n";
+
+    assertThat(ExecutableHelper.readPluginVersion(new ByteArrayInputStream(properties.getBytes(StandardCharsets.UTF_8)))).contains("1.2.3.4567");
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"version=${version}", "version=", "other=1.2.3"})
+  void shouldNotReadPluginVersionThatTheBuildDidNotWrite(String properties) throws IOException {
+    assertThat(ExecutableHelper.readPluginVersion(new ByteArrayInputStream(properties.getBytes(StandardCharsets.UTF_8)))).isEmpty();
+  }
+
+  @Test
+  void shouldNotReadPluginVersionWithoutResource() throws IOException {
+    assertThat(ExecutableHelper.readPluginVersion(null)).isEmpty();
   }
 
   @EnabledIfEnvironmentVariable(named = "GO_CROSS_COMPILE", matches = "1")
