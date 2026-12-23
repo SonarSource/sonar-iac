@@ -39,7 +39,7 @@ class RequiredTest {
   @BeforeEach
   void setUp() throws IOException {
     this.helmEvaluator = HelmEvaluatorTestUtils.helmEvaluator(tempDir);
-    this.helmEvaluator.initialize();
+    this.helmEvaluator.initialize(HelmEvaluatorTestUtils.SENSOR_CONTEXT);
     this.helmEvaluator.start();
   }
 
