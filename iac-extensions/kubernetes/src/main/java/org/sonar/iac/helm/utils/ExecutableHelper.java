@@ -25,9 +25,13 @@ import java.io.InputStreamReader;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.Path;
 import java.nio.file.attribute.PosixFilePermission;
 import java.util.Arrays;
 import java.util.Locale;
+import java.util.Optional;
+import java.util.Properties;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.sonar.iac.helm.HelmEvaluator;
@@ -40,6 +44,7 @@ public final class ExecutableHelper {
    */
   static final int MAX_PROCESS_OUTPUT_BYTES = 2 * 64 * 1024 * 1024;
   private static final Logger LOG = LoggerFactory.getLogger(ExecutableHelper.class);
+  static final String VERSION_RESOURCE = "org/sonar/iac/helm/sonar-helm-for-iac.properties";
 
   private ExecutableHelper() {
   }
@@ -57,14 +62,54 @@ public final class ExecutableHelper {
     var destination = new File(workDir, executable);
     if (!fileContentMatches(destination, executableData)) {
       Files.write(destination.toPath(), executableData);
-      if (!System.getProperty("os.name").toLowerCase(Locale.ROOT).contains("windows")) {
-        // The Zip compression doesn't preserve the executable flag on Windows, so it needs to be set after extraction
-        var permissions = Files.getPosixFilePermissions(destination.toPath());
-        permissions.add(PosixFilePermission.OWNER_EXECUTE);
-        Files.setPosixFilePermissions(destination.toPath(), permissions);
-      }
+      // The Zip compression doesn't preserve the executable flag, so it needs to be set after extraction
+      makeExecutable(destination.toPath());
     }
     return destination.getAbsolutePath();
+  }
+
+  /**
+   * @return whether the plugin JAR holds {@code executable}: a plugin packaged as a ZIP holds the executables in its static
+   *   resources instead
+   */
+  public static boolean isOnClasspath(String executable) {
+    return ExecutableHelper.class.getClassLoader().getResource(executable) != null;
+  }
+
+  /**
+   * Lets the owner execute {@code file}. On Windows, every file can be executed already.
+   */
+  public static void makeExecutable(Path file) throws IOException {
+    if (!System.getProperty("os.name").toLowerCase(Locale.ROOT).contains("windows")) {
+      var permissions = Files.getPosixFilePermissions(file);
+      permissions.add(PosixFilePermission.OWNER_EXECUTE);
+      Files.setPosixFilePermissions(file, permissions);
+    }
+  }
+
+  /**
+   * @return the version of the plugin, which names the archives of the executables in the static resources of the plugin ZIP,
+   *   or empty if the build did not write it
+   */
+  public static Optional<String> pluginVersion() {
+    try (InputStream in = ExecutableHelper.class.getClassLoader().getResourceAsStream(VERSION_RESOURCE)) {
+      return readPluginVersion(in);
+    } catch (IOException e) {
+      LOG.debug("Cannot read {}", VERSION_RESOURCE, e);
+      return Optional.empty();
+    }
+  }
+
+  static Optional<String> readPluginVersion(@Nullable InputStream in) throws IOException {
+    if (in == null) {
+      return Optional.empty();
+    }
+    var properties = new Properties();
+    properties.load(in);
+    return Optional.ofNullable(properties.getProperty("version"))
+      .map(String::strip)
+      // Not expanded by the build
+      .filter(version -> !version.isEmpty() && !version.contains("${"));
   }
 
   public static void readProcessErrorOutput(Process process) {

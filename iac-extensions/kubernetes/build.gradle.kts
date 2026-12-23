@@ -76,3 +76,12 @@ dependencies {
 tasks.named<JacocoReport>("jacocoTestReport") {
     sourceSets(common)
 }
+
+tasks.processResources {
+    // The version names the archives of sonar-helm-for-iac in the static resources of the plugin ZIP
+    val projectVersion = project.version.toString()
+    inputs.property("version", projectVersion)
+    filesMatching("org/sonar/iac/helm/sonar-helm-for-iac.properties") {
+        expand("version" to projectVersion)
+    }
+}

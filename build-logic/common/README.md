@@ -43,6 +43,78 @@ Optionally, run this command with `--global` to apply this configuration globall
 * Apply `sonar-plugin` to the subproject that contains the plugin
 * If necessary, re-apply `artifactory-configuration` to the subproject to override the defaults
 
+## Publishing a sonar plugin as ZIP
+
+A plugin can also ship as a ZIP: the plugin JAR under `plugin/` and static files under `resources/`, which the scanner
+downloads only when an analysis needs them (Plugin API 14.2 and later). The `sonar-plugin-zip` plugin builds this ZIP,
+as the `sonar-plugin-zip` packaging of the sonar-packaging-maven-plugin does in Maven.
+
+### Setup
+
+Apply the plugin next to `sonar-plugin`, in the same project:
+```kotlin
+plugins {
+    id("org.sonarsource.cloud-native.sonar-plugin")
+    id("org.sonarsource.cloud-native.sonar-plugin-zip")
+}
+
+sonarPluginZip {
+    // Only when the final JAR is not the output of `shadowJar`
+    pluginJar.fileProvider(obfuscate.map { it.outputs.files.singleFile })
+    excludeFromJar.add("sonar-tool-*")
+    resources {
+        from(toolArchives) {
+            into("tool")
+        }
+    }
+    zipSize {
+        min = 7_000_000L
+        max = 8_000_000L
+    }
+}
+```
+
+### Configuration
+
+| Property                    | Type                  | Default                                   | Description                                                                                            |
+|-----------------------------|-----------------------|-------------------------------------------|--------------------------------------------------------------------------------------------------------|
+| `pluginJar`                 | `RegularFileProperty` | the output of `shadowJar`                 | The final plugin JAR.                                                                                  |
+| `excludeFromJar`            | `SetProperty<String>` | empty                                     | Ant-style patterns of the entries to drop from the copy of the JAR in the ZIP. The JAR itself is kept. |
+| `resources`                 | `CopySpec`            | empty                                     | What goes under `resources/`, in any layout.                                                           |
+| `artifactId`                | `Property<String>`    | the artifactId of `mavenJava`, and `-zip` | The artifactId of the ZIP, which also names the ZIP and its JAR.                                       |
+| `failOnDuplicatedResources` | `Property<Boolean>`   | `false`                                   | Fail, instead of warning, when a file under `resources/` is also in the JAR at the same path.          |
+| `zipSize`, `jarSize`        | `min`, `max` in bytes | not checked                               | Size limits of the ZIP and of the JAR in the ZIP, checked as `enforceJarSize` does.                    |
+
+`excludeFromJar` is read when Gradle resolves the inputs of `pluginZip`, and cannot change afterwards, so set it in the build script, not in a task action.
+
+### Layout and tasks
+
+`pluginZip` builds `build/distributions/<artifactId>-<version>.zip`, and `assemble` depends on it.
+The ZIP holds exactly one JAR, `plugin/<artifactId>-<version>.jar`: the release to binaries.sonarsource.com and SonarQube for IDE
+look for the JAR named after the ZIP. Then `pluginZip` checks the ZIP and fails when:
+* the ZIP holds other files than `plugin/<artifactId>-<version>.jar` and files under `resources/`;
+* the first entry of the JAR, after the `META-INF/` directory, is not `META-INF/MANIFEST.MF`, or the manifest has no `Plugin-Key`;
+* the ZIP or its JAR does not respect `zipSize` or `jarSize`.
+
+When `excludeFromJar` is not empty, `pluginZipJar` copies the plugin JAR without these entries into `build/plugin-zip`.
+It uses a `Zip` task, not a `Jar` one, so the manifest is copied unchanged, and keeps the manifest first.
+Otherwise, the ZIP holds the plugin JAR unchanged.
+
+Both archives are reproducible, as all Gradle 9 archives: building the same sources again gives the same ZIP,
+so the hashes of the resources do not change either. Gradle 9 also gives every file the mode `0644`. Set the mode of an
+executable in `resources`, or in the archive task that packs it, for example `filePermissions { unix("rwxr-xr-x") }`.
+
+### Publishing
+
+When `maven-publish` is applied, the plugin adds the publication `pluginZip`, with the ZIP as its only artifact and the
+artifactId of `sonarPluginZip.artifactId`. With `publishing-configuration`, it is signed and has the POM of `mavenJava`,
+and `artifactory-configuration` publishes it with `mavenJava`. Add artifacts to `mavenJava` by name
+(`publications.named<MavenPublication>("mavenJava")`): `publications.withType<MavenPublication>` also reaches `pluginZip`.
+
+To release the ZIP:
+* add `<groupId>:<artifactId>-zip:zip` to `artifactsToPublish` in `artifactoryConfiguration`;
+* set `publishToBinaries: true` in the release workflow, so that the release also publishes the ZIP to binaries.sonarsource.com.
+
 ## Building a Go executable
 
 * Apply `go-binary-builder` script to the subproject that contains the Go code

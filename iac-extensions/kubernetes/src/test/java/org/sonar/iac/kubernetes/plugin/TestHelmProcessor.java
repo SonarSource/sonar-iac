@@ -18,6 +18,7 @@ package org.sonar.iac.kubernetes.plugin;
 
 import java.util.Map;
 import org.jspecify.annotations.Nullable;
+import org.sonar.api.batch.sensor.SensorContext;
 import org.sonar.iac.helm.HelmEvaluator;
 import org.sonar.iac.kubernetes.visitors.HelmInputFileContext;
 
@@ -44,7 +45,7 @@ public class TestHelmProcessor extends HelmProcessor {
   }
 
   @Override
-  public void initialize() {
+  public void initialize(SensorContext sensorContext) {
     // do nothing
   }
 

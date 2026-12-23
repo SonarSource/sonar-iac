@@ -22,6 +22,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
@@ -43,6 +44,7 @@ import org.sonar.api.testfixtures.log.LogTesterJUnit5;
 import org.sonar.iac.helm.protobuf.TemplateEvaluationResult;
 import org.sonar.iac.helm.utils.ExecutableHelper;
 import org.sonar.iac.kubernetes.plugin.KubernetesSettings;
+import org.sonar.scanner.plugin.api.impl.utils.DefaultTempFolder;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -75,7 +77,7 @@ class HelmEvaluatorTest {
   void setUp() throws IOException {
     this.helmEvaluator = HelmEvaluatorTestUtils.helmEvaluator(tempDir);
     this.helmEvaluator.start();
-    this.helmEvaluator.initialize();
+    this.helmEvaluator.initialize(HelmEvaluatorTestUtils.SENSOR_CONTEXT);
   }
 
   @AfterEach
@@ -85,6 +87,16 @@ class HelmEvaluatorTest {
     // A pending timer would otherwise fire seconds later, while another test is running, and log its DEBUG line
     // against whichever LogTester is active by then.
     pendingProcessExits.forEach(exit -> exit.complete(null));
+  }
+
+  @Test
+  void initializeShouldFailWithoutExecutableForTheHost() {
+    HelmExecutableProvider noExecutable = (context, workingDir) -> Optional.empty();
+    var evaluatorWithoutExecutable = new HelmEvaluator(new DefaultTempFolder(tempDir, false), noExecutable);
+
+    assertThatThrownBy(() -> evaluatorWithoutExecutable.initialize(HelmEvaluatorTestUtils.SENSOR_CONTEXT))
+      .isInstanceOf(IOException.class)
+      .hasMessage("sonar-helm-for-iac is not available for this platform");
   }
 
   @Test
@@ -232,8 +244,7 @@ class HelmEvaluatorTest {
       .isInstanceOf(IllegalStateException.class)
       .hasMessage("Evaluation error in Go library: source file Chart.yaml not found");
 
-    var logs = logTester.logs(Level.DEBUG).stream().filter(log -> !log.startsWith("Preparing Helm analysis for platform")).toList();
-    assertThat(logs)
+    assertThat(logTester.logs(Level.DEBUG))
       .contains("[sonar-helm-for-iac] Exception encountered, printing recorded logs");
   }
 
@@ -337,7 +348,7 @@ class HelmEvaluatorTest {
 
     assertThat(evaluationResult.getTemplate()).contains("containerPort: 8080");
     assertThat(logTester.logs())
-      .anyMatch(log -> log.startsWith("Preparing Helm analysis for platform:"))
+      .anyMatch(log -> log.startsWith("Preparing Helm analysis with "))
       .noneMatch(log -> log.startsWith("[sonar-helm-for-iac]"));
   }
 

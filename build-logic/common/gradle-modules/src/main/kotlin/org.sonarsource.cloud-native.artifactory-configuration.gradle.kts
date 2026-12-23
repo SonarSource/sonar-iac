@@ -15,6 +15,7 @@
  * along with this program; if not, see https://sonarsource.com/license/ssal/
  */
 import org.sonarsource.cloudnative.gradle.ArtifactoryConfiguration
+import org.sonarsource.cloudnative.gradle.PLUGIN_ZIP_PUBLICATION
 
 plugins {
     id("org.sonarsource.cloud-native.base")
@@ -63,7 +64,9 @@ project.afterEvaluate {
                 }
             }
             defaults {
-                publications("mavenJava")
+                // `org.sonarsource.cloud-native.sonar-plugin-zip` adds the publication of the ZIP. The Artifactory plugin looks up these
+                // names in the project of each task, also in subprojects that take these defaults, and skips the missing ones.
+                publications("mavenJava", PLUGIN_ZIP_PUBLICATION)
                 setProperties(
                     mapOf(
                         "build.name" to artifactoryConfiguration.buildName.get(),
