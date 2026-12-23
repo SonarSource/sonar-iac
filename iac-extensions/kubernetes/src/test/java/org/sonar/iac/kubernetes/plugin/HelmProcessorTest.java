@@ -99,7 +99,7 @@ class HelmProcessorTest {
 
   @Test
   void shouldHandleInitializationError() throws IOException {
-    doThrow(new IOException("Failed to initialize Helm evaluator")).when(helmEvaluator).initialize();
+    doThrow(new IOException("Failed to initialize Helm evaluator")).when(helmEvaluator).initialize(any());
     var helmProcessor = getHelmProcessor();
 
     assertThat(logTester.logs(Level.DEBUG))
@@ -113,9 +113,9 @@ class HelmProcessorTest {
   @Test
   void shouldRaiseExceptionIfEvaluatorIsNotInitialized() throws IOException {
     var uninitializedHelmEvaluator = mock(HelmEvaluator.class);
-    doThrow(new IOException()).when(uninitializedHelmEvaluator).initialize();
+    doThrow(new IOException()).when(uninitializedHelmEvaluator).initialize(any());
     var helmProcessor = new HelmProcessor(uninitializedHelmEvaluator, mock(HelmFileSystem.class), mock(KubernetesParserStatistics.class));
-    helmProcessor.initialize();
+    helmProcessor.initialize(mock(SensorContext.class));
 
     assertThatThrownBy(() -> helmProcessor.processHelmTemplate("foo", null))
       .isInstanceOf(IllegalStateException.class)
@@ -154,7 +154,7 @@ class HelmProcessorTest {
 
     var fileContext = new HelmInputFileContext(context, inputFile, null);
     var processor = new HelmProcessor(helmEvaluatorMock, helmFileSystem, mock(KubernetesParserStatistics.class));
-    processor.initialize();
+    processor.initialize(mock(SensorContext.class));
 
     var result = processor.processHelmTemplate(inputFile.contents(), fileContext);
 
@@ -171,7 +171,7 @@ class HelmProcessorTest {
     when(inputFileContext.getHelmProjectDirectory()).thenReturn(Path.of("."));
 
     var helmProcessor = new HelmProcessor(helmEvaluator, mock(HelmFileSystem.class), mock(KubernetesParserStatistics.class));
-    helmProcessor.initialize();
+    helmProcessor.initialize(mock(SensorContext.class));
 
     assertThatThrownBy(() -> helmProcessor.processHelmTemplate("{{ }}", inputFileContext))
       .isInstanceOf(ParseException.class)
@@ -187,7 +187,7 @@ class HelmProcessorTest {
     var inputFileContext = new HelmInputFileContext(SensorContextTester.create(tempDir), inputFile, null);
 
     var helmProcessor = new HelmProcessor(helmEvaluator, mock(HelmFileSystem.class), mock(KubernetesParserStatistics.class));
-    helmProcessor.initialize();
+    helmProcessor.initialize(mock(SensorContext.class));
 
     assertThatThrownBy(() -> helmProcessor.processHelmTemplate("{{ }}", inputFileContext))
       .isInstanceOf(ParseException.class)
@@ -283,7 +283,7 @@ class HelmProcessorTest {
     when(sensorContext.fileSystem()).thenReturn(fileSystem);
 
     var processor = new HelmProcessor(helmEvaluator, mock(HelmFileSystem.class), mock(KubernetesParserStatistics.class));
-    processor.initialize();
+    processor.initialize(mock(SensorContext.class));
 
     return processor;
   }

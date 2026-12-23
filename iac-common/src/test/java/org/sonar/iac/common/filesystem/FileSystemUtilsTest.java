@@ -48,6 +48,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.sonar.iac.common.filesystem.FileSystemUtils.canonical;
 import static org.sonar.iac.common.filesystem.FileSystemUtils.directoryOf;
+import static org.sonar.iac.common.filesystem.FileSystemUtils.listReferencedFiles;
 import static org.sonar.iac.common.filesystem.FileSystemUtils.resolveReferencedFile;
 import static org.sonar.iac.common.filesystem.FileSystemUtils.retrieveHelmProjectFolder;
 import static org.sonar.iac.common.testing.IacTestUtils.SONARLINT_RUNTIME_9_9;
@@ -384,6 +385,40 @@ class FileSystemUtilsTest {
     when(analyzedFile.uri()).thenReturn(URI.create("jar:file:/project/app.jar!/Dockerfile"));
 
     assertThat(directoryOf(analyzedFile)).isNull();
+  }
+
+  @Test
+  void shouldListIndexedFilesOfDirectoryMatchingTheNameSortedByName() throws IOException {
+    indexFileOnDisk("app/b.csproj");
+    indexFileOnDisk("app/a.csproj");
+    indexFileOnDisk("app/readme.md");
+    indexFileOnDisk("app/sub/c.csproj");
+    writeFileOnDisk("app/not-indexed.csproj");
+
+    assertThat(listReferencedFiles(context, baseDir.resolve("app"), "", name -> name.endsWith(".csproj"))).containsExactly("a.csproj", "b.csproj");
+    assertThat(listReferencedFiles(context, baseDir, "app/sub", name -> name.endsWith(".csproj"))).containsExactly("app/sub/c.csproj");
+    assertThat(listReferencedFiles(context, baseDir, "app/", name -> name.endsWith(".csproj"))).containsExactly("app/a.csproj", "app/b.csproj");
+  }
+
+  @Test
+  void shouldNotListFilesOutsideTheWorkingDirectoryOrWhenItIsUnknown() throws IOException {
+    indexFileOnDisk("app/a.csproj");
+
+    assertThat(listReferencedFiles(context, baseDir.resolve("app"), "..", name -> true)).isEmpty();
+    assertThat(listReferencedFiles(context, baseDir.resolve("app"), "/etc", name -> true)).isEmpty();
+    assertThat(listReferencedFiles(context, baseDir, "missing", name -> true)).isEmpty();
+    assertThat(listReferencedFiles(context, null, "", name -> true)).isEmpty();
+  }
+
+  private void indexFileOnDisk(String relativePath) throws IOException {
+    writeFileOnDisk(relativePath);
+    indexFile(relativePath, "<Project/>");
+  }
+
+  private void writeFileOnDisk(String relativePath) throws IOException {
+    var path = baseDir.resolve(relativePath);
+    Files.createDirectories(path.getParent());
+    Files.writeString(path, "<Project/>");
   }
 
   private void indexFile(String relativePath, String content) {
