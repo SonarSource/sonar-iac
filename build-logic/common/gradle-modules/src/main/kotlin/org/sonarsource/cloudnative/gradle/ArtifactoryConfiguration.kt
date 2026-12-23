@@ -18,7 +18,9 @@ package org.sonarsource.cloudnative.gradle
 
 import org.gradle.api.model.ObjectFactory
 import org.gradle.api.provider.Property
+import org.gradle.api.publish.maven.MavenPom
 import org.gradle.api.publish.maven.MavenPomLicense
+import org.gradle.kotlin.dsl.assign
 import org.gradle.kotlin.dsl.newInstance
 import org.gradle.kotlin.dsl.property
 
@@ -34,6 +36,39 @@ open class PublishingConfiguration(
 
     fun license(action: MavenPomLicense.() -> Unit) {
         action.invoke(license)
+    }
+}
+
+/**
+ * Fills the POM of a publication of a SonarSource project.
+ */
+fun MavenPom.configureSonarPom(
+    publishingConfiguration: PublishingConfiguration,
+    projectDescription: String?,
+) {
+    name = publishingConfiguration.pomName
+    description = projectDescription
+    url = "https://www.sonarqube.org/"
+    organization {
+        name = "SonarSource"
+        url = "https://www.sonarsource.com/"
+    }
+    licenses {
+        license {
+            name = publishingConfiguration.license.name
+            url = publishingConfiguration.license.url
+            distribution = publishingConfiguration.license.distribution
+            comments = publishingConfiguration.license.comments
+        }
+    }
+    scm {
+        url = publishingConfiguration.scmUrl
+    }
+    developers {
+        developer {
+            id = "sonarsource-team"
+            name = "SonarSource Team"
+        }
     }
 }
 

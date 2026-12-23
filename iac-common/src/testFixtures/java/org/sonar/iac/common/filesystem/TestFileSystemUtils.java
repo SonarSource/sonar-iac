@@ -16,9 +16,13 @@
  */
 package org.sonar.iac.common.filesystem;
 
+import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.Optional;
+import java.util.function.Predicate;
+import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 import org.sonar.iac.common.filesystem.FileSystemUtils.ReferencedFile;
 
@@ -47,6 +51,26 @@ public final class TestFileSystemUtils {
       return Optional.empty();
     }
     return Optional.of(new ReferencedFile(normalized, inputFile(normalized)));
+  }
+
+  /**
+   * Lists the regular files directly in the analyzed file's directory, for test harnesses with a real path and no {@code SensorContext}.
+   */
+  public static List<String> listReferencedFilesRelativeTo(@Nullable Path analyzedFile, Predicate<String> fileName) {
+    var analyzedDir = analyzedFile == null ? null : analyzedFile.getParent();
+    if (analyzedDir == null) {
+      return List.of();
+    }
+    try (Stream<Path> children = Files.list(analyzedDir)) {
+      return children
+        .filter(Files::isRegularFile)
+        .map(child -> child.getFileName().toString())
+        .filter(fileName)
+        .sorted()
+        .toList();
+    } catch (IOException e) {
+      return List.of();
+    }
   }
 
   public static final class ReferencedFileTestCache {

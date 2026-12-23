@@ -53,7 +53,7 @@ class HelmEvaluatorThreadTest {
     var threadsBefore = activeCreatedThreadsName();
     var helmEvaluator = HelmEvaluatorTestUtils.helmEvaluator(tempDir);
     helmEvaluator.start();
-    helmEvaluator.initialize();
+    helmEvaluator.initialize(HelmEvaluatorTestUtils.SENSOR_CONTEXT);
 
     var templateDependencies = Map.of("values.yaml", "container:\n  port: 8080", "Chart.yaml", "name: foo");
     helmEvaluator.evaluateTemplate("templates/my_file.yaml", "containerPort: {{ .Values.container.port }}", templateDependencies, KubernetesSettings.HELM_MAX_MEMORY_DEFAULT_MB);
@@ -63,7 +63,8 @@ class HelmEvaluatorThreadTest {
     await().pollInSameThread().atMost(5, TimeUnit.SECONDS)
       .untilAsserted(() -> assertThat(activeCreatedThreadsName()).isEqualTo(threadsBefore));
     assertThat(logTester.logs(Level.DEBUG))
-      .hasSize(1)
-      .anyMatch(s -> s.startsWith("Preparing Helm analysis for platform: "));
+      .hasSize(2)
+      .anyMatch(s -> s.startsWith("Extracting sonar-helm-for-iac-"))
+      .anyMatch(s -> s.startsWith("Preparing Helm analysis with "));
   }
 }

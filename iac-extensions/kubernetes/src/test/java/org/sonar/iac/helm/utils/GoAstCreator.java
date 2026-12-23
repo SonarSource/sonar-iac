@@ -30,7 +30,7 @@ public class GoAstCreator {
 
   public GoAstCreator(File workingDir) throws IOException {
     this.helmEvaluator = HelmEvaluatorTestUtils.helmEvaluator(workingDir);
-    this.helmEvaluator.initialize();
+    this.helmEvaluator.initialize(HelmEvaluatorTestUtils.SENSOR_CONTEXT);
     this.helmEvaluator.start();
   }
 
