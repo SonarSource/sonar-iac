@@ -28,7 +28,7 @@ public class HelmEvaluatorMock extends HelmEvaluator {
   private String template;
 
   private HelmEvaluatorMock() {
-    super(mock(TempFolder.class));
+    super(mock(TempFolder.class), new ClasspathHelmExecutableProvider());
   }
 
   @Override

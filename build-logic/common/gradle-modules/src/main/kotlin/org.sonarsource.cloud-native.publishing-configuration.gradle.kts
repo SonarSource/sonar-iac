@@ -17,6 +17,7 @@
 import org.gradle.kotlin.dsl.create
 import org.jfrog.gradle.plugin.artifactory.task.ArtifactoryTask
 import org.sonarsource.cloudnative.gradle.PublishingConfiguration
+import org.sonarsource.cloudnative.gradle.configureSonarPom
 import org.sonarsource.cloudnative.gradle.signingCondition
 
 plugins {
@@ -32,30 +33,7 @@ val publishingConfiguration = extensions.create<PublishingConfiguration>("publis
 publishing {
     publications.create<MavenPublication>("mavenJava") {
         pom {
-            name = publishingConfiguration.pomName
-            description = project.description
-            url = "http://www.sonarqube.org/"
-            organization {
-                name = "SonarSource"
-                url = "http://www.sonarsource.com/"
-            }
-            licenses {
-                license {
-                    name = publishingConfiguration.license.name
-                    url = publishingConfiguration.license.url
-                    distribution = publishingConfiguration.license.distribution
-                    comments = publishingConfiguration.license.comments
-                }
-            }
-            scm {
-                url = publishingConfiguration.scmUrl
-            }
-            developers {
-                developer {
-                    id = "sonarsource-team"
-                    name = "SonarSource Team"
-                }
-            }
+            configureSonarPom(publishingConfiguration, project.description)
         }
     }
 }

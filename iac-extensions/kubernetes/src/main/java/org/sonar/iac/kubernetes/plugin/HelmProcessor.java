@@ -22,6 +22,7 @@ import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.sonar.api.batch.fs.InputFile;
+import org.sonar.api.batch.sensor.SensorContext;
 import org.sonar.iac.common.extension.ParseException;
 import org.sonar.iac.helm.HelmEvaluationAbortedException;
 import org.sonar.iac.helm.HelmEvaluator;
@@ -52,9 +53,9 @@ public class HelmProcessor {
     return OperatingSystemUtils.getCurrentPlatformIfSupported().isPresent();
   }
 
-  public void initialize() {
+  public void initialize(SensorContext sensorContext) {
     try {
-      helmEvaluator.initialize();
+      helmEvaluator.initialize(sensorContext);
       isEvaluatorInitialized = true;
     } catch (IOException e) {
       LOG.debug("Failed to initialize Helm evaluator, analysis of Helm files will be disabled", e);

@@ -17,14 +17,18 @@
 package org.sonar.iac.kubernetes.plugin;
 
 import java.util.function.Consumer;
+import org.junit.jupiter.api.Test;
 import org.sonar.api.Plugin;
 import org.sonar.api.SonarEdition;
 import org.sonar.api.SonarQubeSide;
 import org.sonar.api.SonarRuntime;
 import org.sonar.api.utils.Version;
 import org.sonar.iac.common.testing.AbstractExtensionTest;
+import org.sonar.iac.helm.ClasspathHelmExecutableProvider;
+import org.sonar.iac.helm.FetchingHelmExecutableProvider;
 import org.sonar.scanner.plugin.api.impl.internal.SonarRuntimeImpl;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.sonar.iac.common.testing.IacTestUtils.SONARLINT_RUNTIME_9_9;
 
 class KubernetesExtensionTest extends AbstractExtensionTest {
@@ -48,11 +52,44 @@ class KubernetesExtensionTest extends AbstractExtensionTest {
 
   @Override
   protected int extensionsCountOnSQ() {
-    return 9;
+    return 10;
   }
 
   @Override
   protected int extensionsCountOnSL() {
-    return 10;
+    return 11;
+  }
+
+  @Test
+  void shouldFetchHelmExecutableFromPluginApi14Dot2() {
+    var context = new Plugin.Context(SonarRuntimeImpl.forSonarQube(Version.create(14, 2), SonarQubeSide.SCANNER, SonarEdition.COMMUNITY));
+
+    KubernetesExtension.define(context);
+
+    assertThat(context.getExtensions())
+      .contains(FetchingHelmExecutableProvider.class)
+      .doesNotContain(ClasspathHelmExecutableProvider.class);
+  }
+
+  @Test
+  void shouldExtractHelmExecutableFromJarBeforePluginApi14Dot2() {
+    var context = new Plugin.Context(SonarRuntimeImpl.forSonarQube(Version.create(14, 1), SonarQubeSide.SCANNER, SonarEdition.COMMUNITY));
+
+    KubernetesExtension.define(context);
+
+    assertThat(context.getExtensions())
+      .contains(ClasspathHelmExecutableProvider.class)
+      .doesNotContain(FetchingHelmExecutableProvider.class);
+  }
+
+  @Test
+  void shouldExtractHelmExecutableFromJarInSonarLint() {
+    var context = new Plugin.Context(SonarRuntimeImpl.forSonarLint(Version.create(14, 4)));
+
+    KubernetesExtension.define(context);
+
+    assertThat(context.getExtensions())
+      .contains(ClasspathHelmExecutableProvider.class)
+      .doesNotContain(FetchingHelmExecutableProvider.class);
   }
 }
