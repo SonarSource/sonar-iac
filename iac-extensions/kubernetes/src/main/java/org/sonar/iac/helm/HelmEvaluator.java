@@ -34,11 +34,11 @@ import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.sonar.api.Startable;
+import org.sonar.api.batch.sensor.SensorContext;
 import org.sonar.api.scanner.ScannerSide;
 import org.sonar.api.utils.TempFolder;
 import org.sonar.iac.helm.protobuf.TemplateEvaluationResult;
 import org.sonar.iac.helm.utils.ExecutableHelper;
-import org.sonar.iac.helm.utils.OperatingSystemUtils;
 import org.sonarsource.api.sonarlint.SonarLintSide;
 
 @ScannerSide
@@ -62,6 +62,7 @@ public class HelmEvaluator implements Startable {
     .factory();
 
   private final File workingDir;
+  private final HelmExecutableProvider executableProvider;
   private final int processTimeoutSeconds;
   private final Set<Process> liveProcesses = ConcurrentHashMap.newKeySet();
   // Bound by the component lifecycle: the thread pool in start(), the executable in initialize()
@@ -71,18 +72,22 @@ public class HelmEvaluator implements Startable {
   private String executable;
   private volatile boolean stopped;
 
-  public HelmEvaluator(TempFolder tempFolder) {
-    this(tempFolder, PROCESS_TIMEOUT_SECONDS);
+  public HelmEvaluator(TempFolder tempFolder, HelmExecutableProvider executableProvider) {
+    this(tempFolder, executableProvider, PROCESS_TIMEOUT_SECONDS);
   }
 
   // Visible for testing: tests share the machine with other build tasks, which can slow down the first run of the binary
-  HelmEvaluator(TempFolder tempFolder, int processTimeoutSeconds) {
+  HelmEvaluator(TempFolder tempFolder, HelmExecutableProvider executableProvider, int processTimeoutSeconds) {
     workingDir = tempFolder.newDir();
+    this.executableProvider = executableProvider;
     this.processTimeoutSeconds = processTimeoutSeconds;
   }
 
-  public void initialize() throws IOException {
-    this.executable = prepareExecutable();
+  /**
+   * @throws IOException if there is no executable for the host, or it cannot be written to the working directory
+   */
+  public void initialize(SensorContext context) throws IOException {
+    this.executable = prepareExecutable(context);
   }
 
   @Override
@@ -179,11 +184,11 @@ public class HelmEvaluator implements Startable {
     };
   }
 
-  String prepareExecutable() throws IOException {
-    var suffix = OperatingSystemUtils.getCurrentPlatformIfSupported()
-      .orElseThrow(() -> new IllegalStateException("HelmEvaluator is being initialized on an unsupported platform"));
-    LOG.debug("Preparing Helm analysis for platform: {}", suffix);
-    return ExecutableHelper.extractFromClasspath(workingDir, HELM_FOR_IAC_EXECUTABLE + "-" + suffix);
+  String prepareExecutable(SensorContext context) throws IOException {
+    var preparedExecutable = executableProvider.executable(context, workingDir)
+      .orElseThrow(() -> new IOException(HELM_FOR_IAC_EXECUTABLE + " is not available for this platform"));
+    LOG.debug("Preparing Helm analysis with {}", preparedExecutable);
+    return preparedExecutable;
   }
 
   ProcessBuilder processBuilder(int maxMemoryMb) {

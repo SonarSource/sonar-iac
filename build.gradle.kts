@@ -64,7 +64,8 @@ tasks.artifactoryPublish { skip = true }
 
 artifactoryConfiguration {
     buildName = providers.environmentVariable("PROJECT").orElse("sonar-iac")
-    artifactsToPublish = "org.sonarsource.iac:sonar-iac-plugin:jar"
+    // The release uploads these to binaries.sonarsource.com, and explodes the plugin ZIP there
+    artifactsToPublish = "org.sonarsource.iac:sonar-iac-plugin:jar,com.sonarsource.iac:sonar-iac-enterprise-plugin-zip:zip"
     artifactsToDownload = ""
     repoKeyEnv = "ARTIFACTORY_DEPLOY_REPO"
     usernameEnv = "ARTIFACTORY_DEPLOY_USERNAME"
