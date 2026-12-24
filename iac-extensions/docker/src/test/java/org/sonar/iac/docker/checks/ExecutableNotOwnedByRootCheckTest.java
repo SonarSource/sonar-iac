@@ -32,29 +32,29 @@ class ExecutableNotOwnedByRootCheckTest {
   }
 
   private static Stream<Arguments> provideArgumentsForNonRootAtIdTest() {
-    int USER_INDEX = 0;
-    int GROUP_INDEX = 1;
+    int userIndex = 0;
+    int groupIndex = 1;
     return Stream.of(
-      Arguments.of("", USER_INDEX, false),
-      Arguments.of("", GROUP_INDEX, false),
-      Arguments.of(":", USER_INDEX, false),
-      Arguments.of(":", GROUP_INDEX, false),
-      Arguments.of(":x", USER_INDEX, false),
-      Arguments.of(":x", GROUP_INDEX, true),
-      Arguments.of(":root", USER_INDEX, false),
-      Arguments.of(":root", GROUP_INDEX, false),
-      Arguments.of("x:", USER_INDEX, true),
-      Arguments.of("x:", GROUP_INDEX, false),
-      Arguments.of("root:", USER_INDEX, false),
-      Arguments.of("root:", GROUP_INDEX, false),
-      Arguments.of("root:x", USER_INDEX, false),
-      Arguments.of("root:x", GROUP_INDEX, true),
-      Arguments.of("x:root", USER_INDEX, true),
-      Arguments.of("x:root", GROUP_INDEX, false),
-      Arguments.of("root:root", USER_INDEX, false),
-      Arguments.of("root:root", GROUP_INDEX, false),
-      Arguments.of("x:x", USER_INDEX, true),
-      Arguments.of("x:x", GROUP_INDEX, true));
+      Arguments.of("", userIndex, false),
+      Arguments.of("", groupIndex, false),
+      Arguments.of(":", userIndex, false),
+      Arguments.of(":", groupIndex, false),
+      Arguments.of(":x", userIndex, false),
+      Arguments.of(":x", groupIndex, true),
+      Arguments.of(":root", userIndex, false),
+      Arguments.of(":root", groupIndex, false),
+      Arguments.of("x:", userIndex, true),
+      Arguments.of("x:", groupIndex, false),
+      Arguments.of("root:", userIndex, false),
+      Arguments.of("root:", groupIndex, false),
+      Arguments.of("root:x", userIndex, false),
+      Arguments.of("root:x", groupIndex, true),
+      Arguments.of("x:root", userIndex, true),
+      Arguments.of("x:root", groupIndex, false),
+      Arguments.of("root:root", userIndex, false),
+      Arguments.of("root:root", groupIndex, false),
+      Arguments.of("x:x", userIndex, true),
+      Arguments.of("x:x", groupIndex, true));
   }
 
   @ParameterizedTest
