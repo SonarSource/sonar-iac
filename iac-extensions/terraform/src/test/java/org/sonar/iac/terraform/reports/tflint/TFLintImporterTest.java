@@ -26,7 +26,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.RegisterExtension;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
-import org.mockito.Mockito;
 import org.slf4j.event.Level;
 import org.sonar.api.batch.fs.TextRange;
 import org.sonar.api.batch.sensor.issue.ExternalIssue;
@@ -153,7 +152,7 @@ class TFLintImporterTest {
   @Test
   void shouldLogWarningWhenReadingFileThrowsIOException() {
     String path = "src\\test\\resources\\tflint\\throwsIOException.json";
-    File reportFile = Mockito.mock(File.class);
+    File reportFile = mock(File.class);
     String logMessage = String.format("TFLint report importing: could not read report file %s", path);
     when(reportFile.getPath()).thenReturn(path);
     when(reportFile.isFile()).thenReturn(true);
