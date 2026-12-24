@@ -30,7 +30,6 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.RegisterExtension;
 import org.junit.jupiter.api.io.TempDir;
-import org.mockito.Mockito;
 import org.slf4j.event.Level;
 import org.snakeyaml.engine.v2.exceptions.Mark;
 import org.snakeyaml.engine.v2.exceptions.ParserException;
@@ -272,7 +271,7 @@ final class LocationShifterTest {
   void shouldShiftYamlExceptions() {
     setLinesSizes(ctx, 2);
     LocationShifter.addShiftedLine(ctx, 2, 1, 1);
-    var exception = new ParserException(null, Optional.of(Mockito.mock(Mark.class)), null,
+    var exception = new ParserException(null, Optional.of(mock(Mark.class)), null,
       Optional.of(new Mark("test", 1, 2, 1, new int[] {1, 1, 1, 1, 1}, 1)));
 
     var shiftedException = LocationShifter.shiftMarkedYamlException(ctx, exception);
@@ -289,7 +288,7 @@ final class LocationShifterTest {
   void shouldKeepYamlExceptionsWithoutMark() {
     setLinesSizes(ctx, 2);
     LocationShifter.addShiftedLine(ctx, 2, 1, 1);
-    var exception = new ParserException(null, Optional.of(Mockito.mock(Mark.class)), null, Optional.empty());
+    var exception = new ParserException(null, Optional.of(mock(Mark.class)), null, Optional.empty());
 
     var shiftedException = LocationShifter.shiftMarkedYamlException(ctx, exception);
 
@@ -389,7 +388,7 @@ final class LocationShifterTest {
   private HelmInputFileContext inputFileContextWithTree(FieldNode fieldNode) {
     HelmInputFileContext helmContext;
     try (var ignored = mockStatic(FileSystemUtils.class)) {
-      Mockito.when(retrieveHelmProjectFolder(any(), any())).thenReturn(Path.of("."));
+      when(retrieveHelmProjectFolder(any(), any())).thenReturn(Path.of("."));
       helmContext = new HelmInputFileContext(mockSensorContextWithEnabledFeature(), inputFile("foo.yaml", Path.of("."), "bar: {{ .Values.bar }}", null), null);
     }
     helmContext.setAdditionalFiles(Map.of("values.yaml", "bar: baz"));
