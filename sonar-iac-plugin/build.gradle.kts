@@ -15,15 +15,26 @@
  * along with this program; if not, see https://sonarsource.com/license/ssal/
  */
 import org.sonarsource.cloudnative.gradle.enforceJarSize
+import org.sonarsource.cloudnative.gradle.getArchitecture
+import org.sonarsource.cloudnative.gradle.getPlatform
 
 plugins {
     id("org.sonarsource.cloud-native.sonar-plugin")
+    id("org.sonarsource.cloud-native.sonar-plugin-zip")
     id("org.sonarsource.cloud-native.license-file-generator")
     id("org.sonarsource.cloud-native.go-license-file-generator")
     id("org.sonarsource.cloud-native.project-version-provisioning")
 }
 
 description = "SonarSource IaC Analyzer :: Sonar Plugin"
+
+val helmBinaries = configurations.create("helmBinaries") {
+    isCanBeConsumed = false
+}
+
+val isCrossCompile: Boolean = providers.environmentVariable("GO_CROSS_COMPILE").map { it == "1" }.getOrElse(false)
+// The platforms of the Helm binary with `GO_CROSS_COMPILE=1`
+val allHelmPlatforms = listOf("darwin-amd64", "darwin-arm64", "linux-amd64", "linux-arm64", "windows-amd64")
 
 dependencies {
     api(libs.jspecify)
@@ -36,6 +47,7 @@ dependencies {
     implementation(project(":iac-extensions:jvm-framework-config"))
     implementation(project(":sonar-helm-for-iac", "goBinaries"))
     implementation(libs.sonar.analyzer.commons)
+    helmBinaries(project(":sonar-helm-for-iac", "goBinaries"))
 
     testImplementation(libs.junit.jupiter)
     testImplementation(libs.assertj.core)
@@ -87,7 +99,6 @@ tasks.shadowJar {
     exclude("LICENSE*")
     exclude("NOTICE*")
 
-    val isCrossCompile: Boolean = providers.environmentVariable("GO_CROSS_COMPILE").map { it == "1" }.getOrElse(false)
     val (minSize, maxSize) = if (isCrossCompile) {
         23_000_000L to 24_000_000L
     } else {
@@ -99,8 +110,66 @@ tasks.shadowJar {
     }
 }
 
+// The plugin ZIP downloads the Helm binary of the host on demand, see docs/helm-binary.md
+val helmPlatforms = if (isCrossCompile) allHelmPlatforms else listOf("${getPlatform()}-${getArchitecture()}")
+// One .tar.gz per platform, not the bare binary, under `resources/`: the server serves a resource of the ZIP uncompressed, so the
+// download is about 3.5 MB instead of about 9.5 MB, and the archive keeps the mode 0755 that a downloaded bare file loses.
+// `ResourceFetcher.fetchAndExtract` extracts it in the scanner cache.
+val helmArchiveTasks = helmPlatforms.map { platform ->
+    tasks.register<Tar>("helmArchive-$platform") {
+        group = "build"
+        description = "Packs sonar-helm-for-iac for $platform into the static resources of the plugin ZIP"
+        compression = Compression.GZIP
+        archiveFileName = "sonar-helm-for-iac-$version-$platform.tar.gz"
+        destinationDirectory = layout.buildDirectory.dir("helm-archives")
+        dependsOn(helmBinaries)
+        from(zipTree(helmBinaries.elements.map { it.single().asFile })) {
+            include("sonar-helm-for-iac-$platform")
+            // Gradle 9 archives give every file the mode 0644
+            filePermissions { unix("rwxr-xr-x") }
+        }
+    }
+}
+
+// For the ZIPs of other plugins of this build, which hold the same archives
+val helmArchives: Configuration by configurations.creating {
+    isCanBeResolved = false
+}
+helmArchiveTasks.forEach { artifacts.add(helmArchives.name, it) }
+
+// For the integration tests that install the plugin ZIP
+val pluginZipFile: Configuration by configurations.creating {
+    isCanBeResolved = false
+}
+artifacts.add(pluginZipFile.name, tasks.named("pluginZip"))
+
+sonarPluginZip {
+    excludeFromJar.add("sonar-helm-for-iac-*")
+    resources {
+        into("helm") {
+            from(helmArchiveTasks)
+        }
+    }
+    // The JAR in the ZIP has no Helm binaries, whatever the platforms the build compiled them for
+    jarSize {
+        min = 4_500_000L
+        max = 5_500_000L
+    }
+    zipSize {
+        if (isCrossCompile) {
+            min = 22_500_000L
+            max = 23_500_000L
+        } else {
+            // The binary of a single platform
+            min = 7_500_000L
+            max = 8_500_000L
+        }
+    }
+}
+
 publishing {
-    publications.withType<MavenPublication> {
+    // By name: the publication of the ZIP holds only the ZIP
+    publications.named<MavenPublication>("mavenJava") {
         artifact(tasks.shadowJar) {
             // remove `-all` suffix from the fat jar
             classifier = null
@@ -122,13 +191,7 @@ publishingConfiguration {
 }
 
 goLicenseGenerationConfig {
-    packagedBinaries = setOf(
-        "sonar-helm-for-iac-darwin-amd64",
-        "sonar-helm-for-iac-darwin-arm64",
-        "sonar-helm-for-iac-linux-amd64",
-        "sonar-helm-for-iac-linux-arm64",
-        "sonar-helm-for-iac-windows-amd64"
-    )
+    packagedBinaries = allHelmPlatforms.map { "sonar-helm-for-iac-$it" }.toSet()
     binaryLicenseFile = project.rootDir.resolve("LICENSE.txt")
     buildGoLicenseFilesDir = project.rootDir.resolve("sonar-helm-for-iac/build/go-licenses")
     generatingGoLicensesGradleTask = ":sonar-helm-for-iac:dockerCompileGo"
