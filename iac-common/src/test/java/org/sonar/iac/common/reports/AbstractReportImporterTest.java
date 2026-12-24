@@ -25,7 +25,6 @@ import org.assertj.core.api.SoftAssertions;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.RegisterExtension;
-import org.mockito.Mockito;
 import org.slf4j.event.Level;
 import org.sonar.api.batch.fs.InputFile;
 import org.sonar.api.batch.sensor.SensorContext;
@@ -72,7 +71,7 @@ class AbstractReportImporterTest {
   @Test
   void parseJson_shouldLogWarningForIOException() {
     String path = "test-io-exception.json";
-    File reportFile = Mockito.mock(File.class);
+    File reportFile = mock(File.class);
     when(reportFile.getPath()).thenReturn(path);
     when(reportFile.isFile()).thenReturn(true);
     doAnswer(invocation -> {
