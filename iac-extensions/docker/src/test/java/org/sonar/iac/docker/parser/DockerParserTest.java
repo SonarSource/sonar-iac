@@ -18,7 +18,6 @@ package org.sonar.iac.docker.parser;
 
 import com.sonar.sslr.api.RecognitionException;
 import org.junit.jupiter.api.Test;
-import org.mockito.Mockito;
 import org.sonar.api.batch.fs.InputFile;
 import org.sonar.api.batch.sensor.SensorContext;
 import org.sonar.iac.common.extension.ParseException;
@@ -37,6 +36,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatNoException;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 import static org.sonar.iac.common.testing.TextRangeAssert.assertThat;
 import static org.sonar.iac.docker.tree.impl.DockerTestUtils.parse;
 
@@ -77,7 +77,7 @@ class DockerParserTest {
       # comment which will be removed
       unknown""";
     InputFile inputFile = mock(InputFile.class);
-    Mockito.when(inputFile.toString()).thenReturn("filename.abc");
+    when(inputFile.toString()).thenReturn("filename.abc");
     InputFileContext inputFileContext = new InputFileContext(mock(SensorContext.class), inputFile, IacLanguage.DOCKER);
     ParseException exception = assertThrows(ParseException.class, () -> parse(code, DockerLexicalGrammar.INSTRUCTION, inputFileContext));
     assertThat(exception.getMessage()).isEqualTo("Cannot parse 'filename.abc'");
