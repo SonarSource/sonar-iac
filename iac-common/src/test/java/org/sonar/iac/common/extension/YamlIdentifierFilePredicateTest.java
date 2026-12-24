@@ -26,13 +26,13 @@ import org.junit.jupiter.api.extension.RegisterExtension;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
-import org.mockito.Mockito;
 import org.slf4j.event.Level;
 import org.sonar.api.batch.fs.InputFile;
 import org.sonar.api.testfixtures.log.LogTesterJUnit5;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.params.provider.Arguments.of;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 class YamlIdentifierFilePredicateTest {
@@ -43,7 +43,7 @@ class YamlIdentifierFilePredicateTest {
   @ParameterizedTest
   @MethodSource("provideTestCases")
   void shouldVerifyFileIdentifier(String content, Set<String> identifiers, boolean expectedResult) throws IOException {
-    var inputFile = Mockito.mock(InputFile.class);
+    var inputFile = mock(InputFile.class);
     when(inputFile.inputStream()).thenReturn(new ByteArrayInputStream(content.getBytes(StandardCharsets.UTF_8)));
     when(inputFile.charset()).thenReturn(StandardCharsets.UTF_8);
     when(inputFile.toString()).thenReturn("filename.txt");
@@ -66,7 +66,7 @@ class YamlIdentifierFilePredicateTest {
 
   @Test
   void shouldVerifyIOException() throws IOException {
-    InputFile inputFile = Mockito.mock(InputFile.class);
+    InputFile inputFile = mock(InputFile.class);
     when(inputFile.inputStream()).thenThrow(new IOException("boom"));
     when(inputFile.toString()).thenReturn("filename.txt");
 
