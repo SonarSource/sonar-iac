@@ -23,7 +23,6 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
-import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -184,7 +183,6 @@ public class KustomizationAnalyzer {
     return !path.startsWith("http://") && !path.startsWith("https://");
   }
 
-  @NonNull
   private static Stream<String> extractMappingTreePaths(MappingTree document, String key) {
     return PropertyUtils.value(document, key)
       .filter(SequenceTree.class::isInstance)
@@ -201,7 +199,6 @@ public class KustomizationAnalyzer {
         .stream());
   }
 
-  @NonNull
   private static Stream<String> extractScalarsFromSequence(MappingTree document, String key) {
     return PropertyUtils.value(document, key)
       .filter(SequenceTree.class::isInstance)
