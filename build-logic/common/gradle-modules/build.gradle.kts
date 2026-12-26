@@ -36,6 +36,12 @@ dependencies {
     implementation(libs.shadow)
     implementation(libs.license.report)
 
+    constraints {
+        implementation(libs.commons.codec) {
+            because("Fix CVE-2026-124077 and CVE-2026-119078 in transitive commons-codec")
+        }
+    }
+
     testImplementation(platform(libs.junit.bom))
     testImplementation(libs.junit.jupiter)
     testImplementation(libs.assertj.core)
