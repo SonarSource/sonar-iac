@@ -240,16 +240,18 @@ class ArmSymbolVisitorTest {
       Arguments.of(BICEP, PARAM, "var bar =  '${FoO}ConcatToVariable'", VAR),
       Arguments.of(BICEP, VAR, "var bar =  '${toLower(foo)}ConcatToVariable'", VAR),
       Arguments.of(BICEP, PARAM, "var bar =  '${toLower(foo)}ConcatToVariable'", VAR),
-      Arguments.of(BICEP, PARAM, "var bar =  [for i in range(0, foo): {\n" +
-        "  name: 'myDataDisk${(i + 1)}'\n" +
-        "  diskSizeGB: '1'\n" +
-        "  diskIndex: i\n" +
-        "}]", VAR),
-      Arguments.of(BICEP, VAR, "var bar =  [for i in range(0, foo): {\n" +
-        "  name: 'myDataDisk${(i + 1)}'\n" +
-        "  diskSizeGB: '1'\n" +
-        "  diskIndex: i\n" +
-        "}]", VAR),
+      Arguments.of(BICEP, PARAM, """
+        var bar =  [for i in range(0, foo): {
+          name: 'myDataDisk${(i + 1)}'
+          diskSizeGB: '1'
+          diskIndex: i
+        }]""", VAR),
+      Arguments.of(BICEP, VAR, """
+        var bar =  [for i in range(0, foo): {
+          name: 'myDataDisk${(i + 1)}'
+          diskSizeGB: '1'
+          diskIndex: i
+        }]""", VAR),
       Arguments.of(JSON, VAR, VARIABLE_DECLARATION_WITH_USAGE_JSON, VAR),
       Arguments.of(JSON, PARAM, PARAMETER_DECLARATION_WITH_USAGE_JSON, VAR),
       Arguments.of(JSON, VAR, "\"bar\": \"[concat(variables('foo'), '-addToVar')]\"", VAR),
@@ -364,12 +366,14 @@ class ArmSymbolVisitorTest {
       Arguments.of(BICEP, PARAM, "output foo string =  bar['foo'].foo", OUTPUT),
       Arguments.of(BICEP, VAR, "output foo string =  bar['foo'].foo()", OUTPUT),
       Arguments.of(BICEP, PARAM, "output foo string =  bar['foo'].foo()", OUTPUT),
-      Arguments.of(BICEP, PARAM, "output bar array =  [for i in range(0, boo): {\n" +
-        "  foo: 'foo{(i + 1)}'\n" +
-        "}]", OUTPUT),
-      Arguments.of(BICEP, VAR, "output bar array =  [for i in range(0, boo): {\n" +
-        "  foo: 'foo{(i + 1)}'\n" +
-        "}]", OUTPUT),
+      Arguments.of(BICEP, PARAM, """
+        output bar array =  [for i in range(0, boo): {
+          foo: 'foo{(i + 1)}'
+        }]""", OUTPUT),
+      Arguments.of(BICEP, VAR, """
+        output bar array =  [for i in range(0, boo): {
+          foo: 'foo{(i + 1)}'
+        }]""", OUTPUT),
       Arguments.of(JSON, VAR, "[deployment().name]", OUTPUT),
       Arguments.of(JSON, PARAM, "[deployment().name]", OUTPUT),
       Arguments.of(JSON, VAR, "[baba['foo']]", OUTPUT),
