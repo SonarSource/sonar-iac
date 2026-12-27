@@ -30,7 +30,7 @@ public interface Decorator extends HasKeyword {
     return switch (decoratorExpression) {
       case FunctionCall functionCall -> functionCall;
       case MemberExpression memberExpression when memberExpression.expression() instanceof FunctionCall functionCall -> functionCall;
-      default -> null;
+      case null, default -> null;
     };
   }
 }

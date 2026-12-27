@@ -40,10 +40,11 @@ class LiteralExprTest {
       .matches("12E34")
       .matches("12E+34")
       .matches("12E-34")
-      .matches("<<EOF\n" +
-        "    foo\n" +
-        "    EOFTEST\n" +
-        "EOF")
+      .matches("""
+        <<EOF
+            foo
+            EOFTEST
+        EOF""")
       .notMatches("12.")
       .notMatches("12E")
       .notMatches("notBoolean")
