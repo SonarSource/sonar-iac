@@ -29,8 +29,8 @@ import org.sonar.iac.common.languages.IacLanguage;
 public class GithubActionsFilePredicate extends AbstractTimedFilePredicate implements YamlFileTypePredicate {
 
   private static final Logger LOG = LoggerFactory.getLogger(GithubActionsFilePredicate.class);
-  private static final String[] WORKFLOW_FILE_PATTERNS = new String[] {"**/.github/workflows/*.yaml", "**/.github/workflows/*.yml"};
-  private static final String[] METADATA_FILE_PATTERNS = new String[] {"**/action.yaml", "**/action.yml"};
+  private static final String[] WORKFLOW_FILE_PATTERNS = {"**/.github/workflows/*.yaml", "**/.github/workflows/*.yml"};
+  private static final String[] METADATA_FILE_PATTERNS = {"**/action.yaml", "**/action.yml"};
   private static final Set<String> METADATA_FILE_IDENTIFIERS = Set.of("^name:", "^description:", "^runs:", "^\\s++using:", "^\\s++steps:");
   private static final int REQUIRED_IDENTIFIER_COUNT = 3;
 

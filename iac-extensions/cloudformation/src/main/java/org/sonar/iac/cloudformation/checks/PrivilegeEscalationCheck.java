@@ -77,7 +77,7 @@ public class PrivilegeEscalationCheck extends AbstractResourceCheck {
 
   private static List<SecondaryLocation> retrieveSecondaryLocationsFromAction(Statement statement, PrivilegeEscalationVector vector) {
     List<SecondaryLocation> secondaryLocationsFromAction = new ArrayList<>();
-    String actionsMsg = vector.getPermissions().size() == 1 ? String.format(MESSAGE_ACTION_SINGLE, vector.getName()) : String.format(MESSAGE_ACTION_MULTIPLE, vector.getName());
+    String actionsMsg = String.format(vector.getPermissions().size() == 1 ? MESSAGE_ACTION_SINGLE : MESSAGE_ACTION_MULTIPLE, vector.getName());
     statement.action().ifPresent(tree -> ((SequenceTree) tree).elements().stream()
       .filter(actionElement -> TextUtils.getValue(actionElement).map(value -> actionEnablesVector(vector, value)).orElse(false))
       .forEach(actionElement -> secondaryLocationsFromAction.add(new SecondaryLocation(actionElement, actionsMsg))));
