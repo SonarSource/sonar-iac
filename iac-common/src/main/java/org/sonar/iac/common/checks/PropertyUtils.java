@@ -91,8 +91,9 @@ public final class PropertyUtils {
   }
 
   public static Stream<PropertyTree> getAll(@Nullable Tree tree, Predicate<String> keyMatcher) {
-    if (!(tree instanceof HasProperties))
+    if (!(tree instanceof HasProperties)) {
       return Stream.empty();
+    }
     return ((HasProperties) tree).properties().stream()
       .filter(attribute -> TextUtils.matchesValue(attribute.key(), keyMatcher).isTrue());
   }
