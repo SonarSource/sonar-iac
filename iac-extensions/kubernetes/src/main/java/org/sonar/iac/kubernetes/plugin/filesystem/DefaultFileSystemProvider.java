@@ -103,7 +103,7 @@ public class DefaultFileSystemProvider implements FileSystemProvider {
       LOG.debug("Some additional files have names containing line breaks, skipping them");
     }
 
-    Map<String, String> fileContents = new HashMap<>(filesMapFiltered.size());
+    Map<String, String> fileContents = HashMap.newHashMap(filesMapFiltered.size());
 
     for (Map.Entry<String, InputFile> filenameToInputFile : filesMapFiltered.entrySet()) {
       var additionalInputFile = filenameToInputFile.getValue();

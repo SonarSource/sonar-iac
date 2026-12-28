@@ -248,7 +248,7 @@ metadata:
 	}
 }
 
-func basicTreeAsserts(t *testing.T, tree *pbstructs.Tree, name string, rootLength int, rootPos int, rootNumNodes int) {
+func basicTreeAsserts(t *testing.T, tree *pbstructs.Tree, name string, rootLength, rootPos, rootNumNodes int) {
 	assert.NotNil(t, tree)
 	assert.Equal(t, name, *tree.Name, "Tree name")
 	assert.Equal(t, name, *tree.ParseName, "Tree parse name")

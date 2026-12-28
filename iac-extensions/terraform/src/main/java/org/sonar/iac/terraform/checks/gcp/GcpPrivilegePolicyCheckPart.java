@@ -73,7 +73,7 @@ public class GcpPrivilegePolicyCheckPart extends AbstractNewResourceCheck {
       resource -> checkRole(resource, MEMBER_MESSAGE));
   }
 
-  private void checkRole(ResourceSymbol resource, String message) {
+  private static void checkRole(ResourceSymbol resource, String message) {
     resource.attribute("role")
       .reportIf(matchesPattern(SENSITIVE_ROLES), message);
   }

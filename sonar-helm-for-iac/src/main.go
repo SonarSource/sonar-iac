@@ -105,7 +105,7 @@ func evaluateTemplate(templateSources *converters.TemplateSources) EvaluationRes
 // Note: in Helm, similar function accepts templateName and basePath as parameters, but since we are evaluating only single file at a time
 // (the file passed from Java code), we don't need to. For the same reason we can assume that template `templateName` will always be subject
 // for rendering, e.g. it won't be a partial (name starting with underscore).
-func evaluateTemplateWithReferences(templateName string, templateContent string, values map[string]any, referenceFiles *converters.Files) EvaluationResult {
+func evaluateTemplateWithReferences(templateName, templateContent string, values map[string]any, referenceFiles *converters.Files) EvaluationResult {
 	tmpl := template.New("aggregatingTemplate")
 	// Substitute some of the missing values with zero values. Others will be additionally handled after rendering.
 	tmpl.Option("missingkey=zero")
