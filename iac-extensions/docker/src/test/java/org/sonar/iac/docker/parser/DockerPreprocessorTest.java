@@ -56,20 +56,6 @@ class DockerPreprocessorTest {
   }
 
   @Test
-  void processNoEscapedLinebreak() {
-    String input = "foo\nbar";
-    String output = preprocessor.process(input).processedSourceCode();
-    assertThat(output).isEqualTo(input);
-  }
-
-  @Test
-  void processNoLinebreak() {
-    String input = "foo bar";
-    String output = preprocessor.process(input).processedSourceCode();
-    assertThat(output).isEqualTo(input);
-  }
-
-  @Test
   void processMultipleEscapedLinebreaks() {
     String input = "foo\\\nbar\\\npong";
     String output = preprocessor.process(input).processedSourceCode();
@@ -129,16 +115,18 @@ class DockerPreprocessorTest {
       """);
   }
 
-  // FN, we are not removing a CROSS_BUILD_ prefix on a valid dockerfile instruction that has spaces before
-  @Test
-  void shouldNotRemoveCrossBuildPrefixWhenThereIsSpacesBefore() {
-    String input = "   CROSS_BUILD_COPY .";
-    String output = preprocessor.process(input).processedSourceCode();
-    assertThat(output).isEqualTo(input);
+  @ParameterizedTest
+  @ValueSource(strings = {
+    "foo\nbar",
+    "foo bar"
+  })
+  void shouldNotChangeInputWithoutEscapedLinebreak(String input) {
+    assertInputIsNotChanged(input);
   }
 
   @ParameterizedTest
   @ValueSource(strings = {
+    "   CROSS_BUILD_COPY .", // FN, we are not removing a CROSS_BUILD_ prefix on a valid dockerfile instruction that has spaces before
     "CROSS_BUILD_OTHER something", // Not a dockerfile instruction
     "ONBUILD CROSS_BUILD_COPY something", // The instruction is not starting a new line/file
     "CROSS_BUILD_COPY\nCOPY .", // The instruction is not followed by a whitespace
@@ -147,6 +135,10 @@ class DockerPreprocessorTest {
     "ARG MY_VAR=\"CROSS_BUILD_VALUE\"",
   })
   void shouldNotRemoveCrossBuildPrefix(String input) {
+    assertInputIsNotChanged(input);
+  }
+
+  private void assertInputIsNotChanged(String input) {
     String output = preprocessor.process(input).processedSourceCode();
     assertThat(output).isEqualTo(input);
   }

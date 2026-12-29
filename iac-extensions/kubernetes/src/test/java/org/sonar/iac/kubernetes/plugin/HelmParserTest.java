@@ -21,9 +21,13 @@ import java.io.IOException;
 import java.net.URI;
 import java.net.URISyntaxException;
 import java.nio.file.Path;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Named;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.RegisterExtension;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.slf4j.event.Level;
 import org.sonar.api.batch.fs.FileSystem;
 import org.sonar.api.batch.fs.InputFile;
@@ -111,45 +115,37 @@ class HelmParserTest {
     assertThat(file.documents().get(0).children()).hasSize(4);
   }
 
-  @Test
-  void shouldNotCrashOnNewDocumentAfterEvaluation() throws IOException {
-    // language=yaml
-    var evaluated = """
-      --- #5
-      apiVersion: v1 #6
-      kind: Pod #7
-      metadata: #8
-      spec: #9""";
-
-    FileTree file = parseTemplate(evaluated);
-
-    assertThat(file.documents().get(0).children()).hasSize(4);
+  static Stream<Named<String>> documentSeparatorsAfterEvaluation() {
+    return Stream.of(
+      Named.of("should not crash on new document after evaluation",
+        // language=yaml
+        """
+          --- #5
+          apiVersion: v1 #6
+          kind: Pod #7
+          metadata: #8
+          spec: #9"""),
+      Named.of("should remove line number comment for new document at end after evaluation",
+        // language=yaml
+        """
+          apiVersion: v1 #6
+          kind: Pod #7
+          metadata: #8
+          spec: #9
+          --- #12"""),
+      Named.of("should remove line number comment for end document after evaluation",
+        // language=yaml
+        """
+          apiVersion: v1 #6
+          kind: Pod #7
+          metadata: #8
+          spec: #9
+          ... #10"""));
   }
 
-  @Test
-  void shouldRemoveLineNumberCommentForNewDocumentAtEndAfterEvaluation() throws IOException {
-    // language=yaml
-    var evaluated = """
-      apiVersion: v1 #6
-      kind: Pod #7
-      metadata: #8
-      spec: #9
-      --- #12""";
-
-    FileTree file = parseTemplate(evaluated);
-
-    assertThat(file.documents().get(0).children()).hasSize(4);
-  }
-
-  @Test
-  void shouldRemoveLineNumberCommentForEndDocumentAfterEvaluation() throws IOException {
-    var evaluated = """
-      apiVersion: v1 #6
-      kind: Pod #7
-      metadata: #8
-      spec: #9
-      ... #10""";
-
+  @ParameterizedTest
+  @MethodSource("documentSeparatorsAfterEvaluation")
+  void shouldNotCrashAndRemoveLineNumberCommentForNewOrEndDocumentAfterEvaluation(String evaluated) throws IOException {
     FileTree file = parseTemplate(evaluated);
 
     assertThat(file.documents().get(0).children()).hasSize(4);
