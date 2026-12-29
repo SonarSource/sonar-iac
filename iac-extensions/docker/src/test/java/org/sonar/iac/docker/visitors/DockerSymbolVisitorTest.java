@@ -18,7 +18,6 @@ package org.sonar.iac.docker.visitors;
 
 import java.util.ArrayList;
 import java.util.List;
-import org.junit.Assert;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -39,6 +38,7 @@ import org.sonar.iac.docker.tree.api.OnBuildInstruction;
 import org.sonar.iac.docker.tree.api.Variable;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.Mockito.mock;
 import static org.sonar.iac.docker.tree.TreeUtils.firstDescendant;
 import static org.sonar.iac.docker.tree.impl.DockerTestUtils.parse;
@@ -237,7 +237,7 @@ class DockerSymbolVisitorTest {
     Variable variable = firstDescendant(image, Variable.class).get();
 
     Symbol newSymbol = new Symbol("foobar");
-    Throwable t = Assert.assertThrows(IllegalArgumentException.class, () -> variable.setSymbol(newSymbol));
+    Throwable t = assertThrows(IllegalArgumentException.class, () -> variable.setSymbol(newSymbol));
     assertThat(t.getMessage()).isEqualTo("A symbol is already set");
   }
 
@@ -248,7 +248,7 @@ class DockerSymbolVisitorTest {
 
     for (HasScope hasScope : List.of(body, image)) {
       Scope newScope = new Scope(Scope.Kind.IMAGE);
-      Throwable t = Assert.assertThrows(IllegalArgumentException.class, () -> hasScope.setScope(newScope));
+      Throwable t = assertThrows(IllegalArgumentException.class, () -> hasScope.setScope(newScope));
       assertThat(t.getMessage()).isEqualTo("A scope is already set");
     }
   }
