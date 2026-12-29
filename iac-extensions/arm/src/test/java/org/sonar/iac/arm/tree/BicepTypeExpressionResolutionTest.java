@@ -56,7 +56,6 @@ class BicepTypeExpressionResolutionTest {
     AmbientTypeReference ambientTypeReference = new AmbientTypeReferenceImpl(syntaxToken);
     SingularTypeExpression singularTypeExpression = new SingularTypeExpressionImpl(ambientTypeReference, null, null);
     SeparatedListImpl<SingularTypeExpression, SyntaxToken> list = SeparatedListImpl.separatedList(singularTypeExpression, List.of());
-    TypeExpression typeExpression = new TypeExpressionImpl(list);
-    return typeExpression;
+    return new TypeExpressionImpl(list);
   }
 }

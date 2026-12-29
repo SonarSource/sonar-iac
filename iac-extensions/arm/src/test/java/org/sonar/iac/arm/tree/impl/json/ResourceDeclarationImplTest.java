@@ -33,6 +33,7 @@ import org.sonar.iac.arm.tree.api.ResourceDeclaration;
 import org.sonar.iac.arm.tree.api.StringLiteral;
 import org.sonar.iac.arm.tree.api.Variable;
 import org.sonar.iac.arm.tree.impl.bicep.IdentifierImpl;
+import org.sonar.iac.common.api.tree.PropertyTree;
 import org.sonar.iac.common.api.tree.Tree;
 import org.sonar.iac.common.checks.PropertyUtils;
 import org.sonar.iac.common.extension.ParseException;
@@ -510,7 +511,7 @@ class ResourceDeclarationImplTest {
     assertThat(resourceDeclaration.properties()).isEmpty();
     var propertiesFunctionCall = (FunctionCall) resourceDeclaration.resourceProperties().stream()
       .filter(property -> property.key().value().equals("properties"))
-      .map(property -> property.value())
+      .map(PropertyTree::value)
       .findFirst()
       .get();
     assertThat(propertiesFunctionCall.name().value()).isEqualTo("if");
