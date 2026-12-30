@@ -35,21 +35,21 @@ public enum PrivilegeEscalationVector {
   UPDATE_LOGIN_PROFILE("Update Login Profile", List.of("iam:UpdateLoginProfile")),
   ATTACH_USER_POLICY("Attach User Policy", List.of("iam:AttachUserPolicy")),
   ATTACH_GROUP_POLICY("Attach Group Policy", List.of("iam:AttachGroupPolicy")),
-  ATTACH_ROLE_POLICY("Attach Role Policy", List.of("iam:AttachRolePolicy", "sts:AssumeRole")),
+  ATTACH_ROLE_POLICY("Attach Role Policy", List.of("iam:AttachRolePolicy", Actions.STS_ASSUME_ROLE)),
   PUT_USER_POLICY("Put User Policy", List.of("iam:PutUserPolicy")),
   PUT_GROUP_POLICY("Put Group Policy", List.of("iam:PutGroupPolicy")),
-  PUT_ROLE_POLICY("Put Role Policy", List.of("iam:PutRolePolicy", "sts:AssumeRole")),
+  PUT_ROLE_POLICY("Put Role Policy", List.of("iam:PutRolePolicy", Actions.STS_ASSUME_ROLE)),
   ADD_USER_TO_GROUP("Add User to Group", List.of("iam:AddUserToGroup")),
-  UPDATE_ASSUME_ROLE_POLICY("Update Assume role Policy", List.of("iam:UpdateAssumeRolePolicy", "sts:AssumeRole")),
-  EC2("EC2", List.of("iam:PassRole", "ec2:RunInstances")),
-  LAMBDA_CREATE_AND_INVOKE("Lambda Create and Invoke", List.of("iam:PassRole", "lambda:CreateFunction", "lambda:InvokeFunction")),
-  LAMBDA_CREATE_AND_ADD_PERMISSION("Lambda Create and Add Permission", List.of("iam:PassRole", "lambda:CreateFunction", "lambda" +
+  UPDATE_ASSUME_ROLE_POLICY("Update Assume role Policy", List.of("iam:UpdateAssumeRolePolicy", Actions.STS_ASSUME_ROLE)),
+  EC2("EC2", List.of(Actions.IAM_PASS_ROLE, "ec2:RunInstances")),
+  LAMBDA_CREATE_AND_INVOKE("Lambda Create and Invoke", List.of(Actions.IAM_PASS_ROLE, Actions.LAMBDA_CREATE_FUNCTION, "lambda:InvokeFunction")),
+  LAMBDA_CREATE_AND_ADD_PERMISSION("Lambda Create and Add Permission", List.of(Actions.IAM_PASS_ROLE, Actions.LAMBDA_CREATE_FUNCTION, "lambda" +
     ":AddPermission")),
-  LAMBDA_TRIGGERED_WITH_AN_EXTERNAL_EVENT("Lambda triggered with an external event", List.of("iam:PassRole", "lambda:CreateFunction",
+  LAMBDA_TRIGGERED_WITH_AN_EXTERNAL_EVENT("Lambda triggered with an external event", List.of(Actions.IAM_PASS_ROLE, Actions.LAMBDA_CREATE_FUNCTION,
     "lambda:CreateEventSourceMapping")),
-  CLOUD_FORMATION("CloudFormation", List.of("iam:PassRole", "cloudformation:CreateStack")),
-  DATA_PIPELINE("Data Pipeline", List.of("iam:PassRole", "datapipeline:CreatePipeline", "datapipeline:PutPipelineDefinition")),
-  GLUE_DEVELOPMENT_ENDPOINT("Glue Development Endpoint", List.of("iam:PassRole", "glue:CreateDevEndpoint")),
+  CLOUD_FORMATION("CloudFormation", List.of(Actions.IAM_PASS_ROLE, "cloudformation:CreateStack")),
+  DATA_PIPELINE("Data Pipeline", List.of(Actions.IAM_PASS_ROLE, "datapipeline:CreatePipeline", "datapipeline:PutPipelineDefinition")),
+  GLUE_DEVELOPMENT_ENDPOINT("Glue Development Endpoint", List.of(Actions.IAM_PASS_ROLE, "glue:CreateDevEndpoint")),
   UPDATE_GLUE_DEV_ENDPOINT("Update Glue Dev Endpoint", List.of("glue:UpdateDevEndpoint")),
   UPDATE_LAMBDA_CODE("Update Lambda code", List.of("lambda:UpdateFunctionCode"));
 
@@ -57,6 +57,15 @@ public enum PrivilegeEscalationVector {
 
   private final List<Permission.SimplePermission> permissions;
   private final String name;
+
+  private static final class Actions {
+    private static final String STS_ASSUME_ROLE = "sts:AssumeRole";
+    private static final String IAM_PASS_ROLE = "iam:PassRole";
+    private static final String LAMBDA_CREATE_FUNCTION = "lambda:CreateFunction";
+
+    private Actions() {
+    }
+  }
 
   PrivilegeEscalationVector(String name, List<String> permissions) {
     this.name = name;
