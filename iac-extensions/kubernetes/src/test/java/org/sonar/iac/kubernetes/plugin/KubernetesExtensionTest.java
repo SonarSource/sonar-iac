@@ -26,6 +26,7 @@ import org.sonar.api.utils.Version;
 import org.sonar.iac.common.testing.AbstractExtensionTest;
 import org.sonar.iac.helm.ClasspathHelmExecutableProvider;
 import org.sonar.iac.helm.FetchingHelmExecutableProvider;
+import org.sonar.iac.helm.SonarLintHelmExecutableProvider;
 import org.sonar.scanner.plugin.api.impl.internal.SonarRuntimeImpl;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -83,13 +84,24 @@ class KubernetesExtensionTest extends AbstractExtensionTest {
   }
 
   @Test
-  void shouldExtractHelmExecutableFromJarInSonarLint() {
-    var context = new Plugin.Context(SonarRuntimeImpl.forSonarLint(Version.create(14, 4)));
+  void shouldFetchHelmExecutableInSonarLintFromPluginApi14Dot2() {
+    var context = new Plugin.Context(SonarRuntimeImpl.forSonarLint(Version.create(14, 2)));
+
+    KubernetesExtension.define(context);
+
+    assertThat(context.getExtensions())
+      .contains(SonarLintHelmExecutableProvider.class)
+      .doesNotContain(FetchingHelmExecutableProvider.class, ClasspathHelmExecutableProvider.class);
+  }
+
+  @Test
+  void shouldExtractHelmExecutableFromJarInSonarLintBeforePluginApi14Dot2() {
+    var context = new Plugin.Context(SonarRuntimeImpl.forSonarLint(Version.create(14, 1)));
 
     KubernetesExtension.define(context);
 
     assertThat(context.getExtensions())
       .contains(ClasspathHelmExecutableProvider.class)
-      .doesNotContain(FetchingHelmExecutableProvider.class);
+      .doesNotContain(FetchingHelmExecutableProvider.class, SonarLintHelmExecutableProvider.class);
   }
 }
