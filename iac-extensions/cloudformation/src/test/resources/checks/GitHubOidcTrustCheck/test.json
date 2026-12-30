@@ -1,0 +1,170 @@
+{
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Parameters": {
+    "GitHubOrg": {
+      "Type": "String"
+    },
+    "RepositoryName": {
+      "Type": "String"
+    }
+  },
+  "Resources": {
+    "RepositoryWideWildcard": {
+      "Type": "AWS::IAM::Role",
+      "Properties": {
+        "AssumeRolePolicyDocument": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Effect": "Allow",
+              "Principal": {
+                "Federated": {
+                  "Fn::Sub": "arn:${AWS::Partition}:iam::${AWS::AccountId}:oidc-provider/token.actions.githubusercontent.com"
+                }
+              },
+              "Action": "sts:AssumeRoleWithWebIdentity",
+              "Condition": {
+                "StringEquals": {
+                  "token.actions.githubusercontent.com:aud": "sts.amazonaws.com"
+                },
+                "StringLike": {
+                  "token.actions.githubusercontent.com:sub": "repo:example-org/example-repo:*"
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    "SubWithLiteralWildcard": {
+      "Type": "AWS::IAM::Role",
+      "Properties": {
+        "AssumeRolePolicyDocument": {
+          "Statement": [
+            {
+              "Effect": "Allow",
+              "Principal": {
+                "Federated": {
+                  "Ref": "GitHubOidcProvider"
+                }
+              },
+              "Action": [
+                "sts:AssumeRoleWithWebIdentity",
+                "sts:TagSession"
+              ],
+              "Condition": {
+                "StringLike": {
+                  "token.actions.githubusercontent.com:sub": {
+                    "Fn::Sub": "repo:${GitHubOrg}/${RepositoryName}:*"
+                  }
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    "JoinWithLiteralWildcard": {
+      "Type": "AWS::IAM::Role",
+      "Properties": {
+        "AssumeRolePolicyDocument": {
+          "Statement": [
+            {
+              "Effect": "Allow",
+              "Principal": {
+                "Federated": {
+                  "Fn::GetAtt": ["GitHubOidcProvider", "Arn"]
+                }
+              },
+              "Action": "sts:AssumeRoleWithWebIdentity",
+              "Condition": {
+                "StringLike": {
+                  "token.actions.githubusercontent.com:sub": [
+                    "repo:example-org/example-repo:ref:refs/heads/release",
+                    {
+                      "Fn::Join": ["", ["repo:", {"Ref": "GitHubOrg"}, "/", {"Ref": "RepositoryName"}, ":*"]]
+                    }
+                  ]
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    "SubListFormWithWildcardInSubstitutionMap": {
+      "Type": "AWS::IAM::Role",
+      "Properties": {
+        "AssumeRolePolicyDocument": {
+          "Statement": [
+            {
+              "Effect": "Allow",
+              "Principal": {
+                "Federated": {
+                  "Ref": "GitHubOidcProvider"
+                }
+              },
+              "Action": "sts:AssumeRoleWithWebIdentity",
+              "Condition": {
+                "StringLike": {
+                  "token.actions.githubusercontent.com:sub": {
+                    "Fn::Sub": ["repo:example-org/example-repo:${Context}", {"Context": "*"}]
+                  }
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    "ExactBranch": {
+      "Type": "AWS::IAM::Role",
+      "Properties": {
+        "AssumeRolePolicyDocument": {
+          "Statement": [
+            {
+              "Effect": "Allow",
+              "Principal": {
+                "Federated": {
+                  "Ref": "GitHubOidcProvider"
+                }
+              },
+              "Action": "sts:AssumeRoleWithWebIdentity",
+              "Condition": {
+                "StringEquals": {
+                  "token.actions.githubusercontent.com:sub": "repo:example-org/example-repo:ref:refs/heads/release"
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    "ExactSubjectAndWildcardInSameStatement": {
+      "Type": "AWS::IAM::Role",
+      "Properties": {
+        "AssumeRolePolicyDocument": {
+          "Statement": [
+            {
+              "Effect": "Allow",
+              "Principal": {
+                "Federated": {
+                  "Ref": "GitHubOidcProvider"
+                }
+              },
+              "Action": "sts:AssumeRoleWithWebIdentity",
+              "Condition": {
+                "StringEquals": {
+                  "token.actions.githubusercontent.com:sub": "repo:example-org/example-repo:ref:refs/heads/release"
+                },
+                "StringLike": {
+                  "token.actions.githubusercontent.com:sub": "repo:example-org/example-repo:*"
+                }
+              }
+            }
+          ]
+        }
+      }
+    }
+  }
+}

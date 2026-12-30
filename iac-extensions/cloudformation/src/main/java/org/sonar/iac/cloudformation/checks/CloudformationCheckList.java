@@ -42,6 +42,7 @@ public class CloudformationCheckList {
       DisabledDBEncryptionCheck.class,
       DisabledLoggingCheck.class,
       DisabledSNSTopicEncryptionCheck.class,
+      GitHubOidcTrustCheck.class,
       LogGroupDeclarationCheck.class,
       LogGroupRetentionPolicyCheck.class,
       ParsingErrorCheck.class,

@@ -1,0 +1,516 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Parameters:
+  GitHubOrg:
+    Type: String
+  RepositoryName:
+    Type: String
+  SubjectPattern:
+    Type: String
+  Context:
+    Type: String
+Conditions:
+  IsTest: !Equals [!Ref 'AWS::AccountId', '111122223333']
+Resources:
+  GitHubOidcProvider:
+    Type: AWS::IAM::OIDCProvider
+    Properties:
+      Url: https://token.actions.githubusercontent.com
+      ClientIdList:
+        - sts.amazonaws.com
+
+  # ---- Noncompliant ----
+
+  RepositoryWideWildcard:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Federated: !Sub 'arn:${AWS::Partition}:iam::${AWS::AccountId}:oidc-provider/token.actions.githubusercontent.com'
+            Action: sts:AssumeRoleWithWebIdentity
+            Condition:
+              StringEquals:
+                token.actions.githubusercontent.com:aud: sts.amazonaws.com
+              StringLike:
+                token.actions.githubusercontent.com:sub: 'repo:example-org/example-repo:*' # Noncompliant {{Make sure this GitHub Actions trust is restricted to the intended execution contexts.}}
+#                                                        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+  WithoutAudience:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Statement:
+          - Effect: Allow
+            Principal:
+              Federated: !Ref GitHubOidcProvider
+            Action: sts:AssumeRoleWithWebIdentity
+            Condition:
+              StringLikeIfExists:
+                token.actions.githubusercontent.com:sub: repo:example-org/example-repo:* # Noncompliant
+
+  SubWithLiteralWildcard:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Statement:
+          - Effect: Allow
+            Principal:
+              Federated: !GetAtt GitHubOidcProvider.Arn
+            Action:
+              - sts:AssumeRoleWithWebIdentity
+              - sts:TagSession
+            Condition:
+              StringLike:
+                token.actions.githubusercontent.com:sub: !Sub 'repo:${GitHubOrg}/${RepositoryName}:*' # Noncompliant
+#                                                        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+  SubFullFormWithLiteralWildcard:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Statement:
+          - Effect: Allow
+            Principal:
+              Federated: !Ref GitHubOidcProvider
+            Action: 'sts:*'
+            Condition:
+              StringLike:
+                token.actions.githubusercontent.com:sub:
+                  Fn::Sub: 'repo:${GitHubOrg}/${RepositoryName}:*' # Noncompliant
+
+  JoinWithLiteralWildcard:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Statement:
+          - Effect: Allow
+            Principal:
+              Federated: !Ref GitHubOidcProvider
+            Action: sts:assumerolewithwebidentity
+            Condition:
+              StringLike:
+                token.actions.githubusercontent.com:sub: !Join ['', ['repo:', !Ref GitHubOrg, '/', !Ref RepositoryName, ':*']] # Noncompliant
+
+  SubWithWildcardInSubstitutionMap:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Statement:
+          - Effect: Allow
+            Principal:
+              Federated: !Ref GitHubOidcProvider
+            Action: 'sts:AssumeRoleWith*'
+            Condition:
+              StringLike:
+                token.actions.githubusercontent.com:sub: !Sub ['repo:example-org/example-repo:${Context}', {Context: '*'}] # Noncompliant
+
+  WildcardAmongSeveralValues:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Statement:
+          - Effect: Allow
+            Principal:
+              Federated: !Ref GitHubOidcProvider
+            Action: sts:AssumeRoleWithWebIdentity
+            Condition:
+              StringLike:
+                token.actions.githubusercontent.com:sub:
+                  - repo:example-org/example-repo:ref:refs/heads/release
+                  - repo:example-org/example-repo:ref:refs/tags/v* # Noncompliant
+                  - repo:example-org/example-repo:ref:refs/heads/hotfix-? # Noncompliant
+                  - !Sub 'repo:example-org/${RepositoryName}:environment:*' # Noncompliant
+                  - !Join ['*', ['repo:example-org/example-repo:', '']] # Noncompliant
+
+  SingleStatementObjectAndMixedCaseKey:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Statement:
+          Effect: Allow
+          Principal:
+            Federated: !Ref GitHubOidcProvider
+          Action: sts:AssumeRoleWithWebIdentity
+          Condition:
+            StringLike:
+              Token.Actions.GitHubUserContent.com:sub: repo:example-org/* # Noncompliant
+
+  BroadStatementNextToRestrictedOne:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Statement:
+          - Effect: Allow
+            Principal:
+              Federated: !Ref GitHubOidcProvider
+            Action: sts:AssumeRoleWithWebIdentity
+            Condition:
+              StringEquals:
+                token.actions.githubusercontent.com:sub: repo:example-org/example-repo:ref:refs/heads/release
+          - Effect: Allow
+            Principal:
+              Federated: !Ref GitHubOidcProvider
+            Action: sts:AssumeRoleWithWebIdentity
+            Condition:
+              StringLike:
+                token.actions.githubusercontent.com:sub: repo:example-org/example-repo:* # Noncompliant
+
+  ResourceCondition:
+    Type: AWS::IAM::Role
+    Condition: IsTest
+    Properties:
+      AssumeRolePolicyDocument:
+        Statement:
+          - Effect: Allow
+            Principal:
+              Federated: !Ref GitHubOidcProvider
+            Action: sts:AssumeRoleWithWebIdentity
+            Condition:
+              StringLike:
+                token.actions.githubusercontent.com:sub: repo:example-org/example-repo:* # Noncompliant
+
+  SingleCharacterWildcardInAction:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Statement:
+          - Effect: Allow
+            Principal:
+              Federated: !Ref GitHubOidcProvider
+            Action: sts:AssumeRoleWithWebIdentit?
+            Condition:
+              StringLike:
+                token.actions.githubusercontent.com:sub: repo:example-org/example-repo:* # Noncompliant
+
+  SubLongFormWithWildcardInSubstitutionMap:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Statement:
+          - Effect: Allow
+            Principal:
+              Federated: !Ref GitHubOidcProvider
+            Action: sts:AssumeRoleWithWebIdentity
+            Condition:
+              StringLike:
+                # The parser drops a comment after a long-form flow sequence, so the marker sits on the key
+                token.actions.githubusercontent.com:sub: # Noncompliant@+1
+                  Fn::Sub: ['repo:example-org/example-repo:${Context}', {Context: '*'}]
+
+  EnterpriseAndServerIssuers:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Statement:
+          - Effect: Allow
+            Principal:
+              Federated: !Ref GitHubOidcProvider
+            Action: sts:AssumeRoleWithWebIdentity
+            Condition:
+              StringLike:
+                token.actions.githubusercontent.com/example-enterprise:sub: repo:example-org/example-repo:* # Noncompliant
+                token.actions.example.ghe.com:sub: repo:example-org/example-repo:* # Noncompliant
+                token.actions.example.ghe.com/example-enterprise:sub: repo:example-org/example-repo:* # Noncompliant
+                github.example.com/_services/token:sub: repo:example-org/example-repo:* # Noncompliant
+
+  IamEscapesWithoutPolicyVariables:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2008-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Federated: !Ref GitHubOidcProvider
+            Action: sts:AssumeRoleWithWebIdentity
+            Condition:
+              StringLike:
+                token.actions.githubusercontent.com:sub:
+                  - repo:example-org/example-repo:ref:refs/heads/release-${*} # Noncompliant
+                  - !Sub 'repo:${GitHubOrg}/example-repo:ref:refs/heads/release-${!?}' # Noncompliant
+
+  # ---- Compliant ----
+
+  IamEscapesWithPolicyVariables:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Federated: !Ref GitHubOidcProvider
+            Action: sts:AssumeRoleWithWebIdentity
+            Condition:
+              StringLike:
+                token.actions.githubusercontent.com:sub:
+                  - repo:example-org/example-repo:ref:refs/heads/release-${*}
+                  - repo:example-org/example-repo:ref:refs/heads/release-${?}
+                  - repo:example-org/example-repo:ref:refs/heads/release-${$}
+                  - !Sub 'repo:${GitHubOrg}/example-repo:ref:refs/heads/release-${!*}'
+                  - !Sub ['repo:example-org/example-repo:ref:refs/heads/${Branch}', {Branch: 'release-${?}'}]
+
+  ExactSubjectWithOtherExactOperators:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Statement:
+          - Effect: Allow
+            Principal:
+              Federated: !Ref GitHubOidcProvider
+            Action: sts:AssumeRoleWithWebIdentity
+            Condition:
+              StringEqualsIgnoreCase:
+                token.actions.githubusercontent.com:sub: repo:example-org/example-repo:ref:refs/heads/release
+              StringLike:
+                token.actions.githubusercontent.com:sub: repo:example-org/example-repo:*
+          - Effect: Allow
+            Principal:
+              Federated: !Ref GitHubOidcProvider
+            Action: sts:AssumeRoleWithWebIdentity
+            Condition:
+              StringEqualsIfExists:
+                token.actions.githubusercontent.com:sub: repo:example-org/example-repo:ref:refs/heads/release
+              StringLike:
+                token.actions.githubusercontent.com:sub: repo:example-org/example-repo:*
+          - Effect: Allow
+            Principal:
+              Federated: !Ref GitHubOidcProvider
+            Action: sts:AssumeRoleWithWebIdentity
+            Condition:
+              ForAnyValue:StringEquals:
+                token.actions.githubusercontent.com:sub: repo:example-org/example-repo:ref:refs/heads/release
+              StringLike:
+                token.actions.githubusercontent.com:sub: repo:example-org/example-repo:*
+
+  LookalikeIssuerKeys:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Statement:
+          - Effect: Allow
+            Principal:
+              Federated: !Ref GitHubOidcProvider
+            Action: sts:AssumeRoleWithWebIdentity
+            Condition:
+              StringLike:
+                token.actions.githubusercontent.com.example.com:sub: repo:example-org/example-repo:*
+                token.actions.githubusercontent.com:aud: '*'
+                example.com/_services/other:sub: repo:example-org/example-repo:*
+
+  ExactBranch:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Statement:
+          - Effect: Allow
+            Principal:
+              Federated: !Ref GitHubOidcProvider
+            Action: sts:AssumeRoleWithWebIdentity
+            Condition:
+              StringEquals:
+                token.actions.githubusercontent.com:aud: sts.amazonaws.com
+                token.actions.githubusercontent.com:sub: repo:example-org/example-repo:ref:refs/heads/release
+
+  ExactEnvironment:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Statement:
+          - Effect: Allow
+            Principal:
+              Federated: !Ref GitHubOidcProvider
+            Action: sts:AssumeRoleWithWebIdentity
+            Condition:
+              StringEquals:
+                token.actions.githubusercontent.com:sub: repo:example-org/example-repo:environment:release
+
+  ExactBranchUnderStringLike:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Statement:
+          - Effect: Allow
+            Principal:
+              Federated: !Ref GitHubOidcProvider
+            Action: sts:AssumeRoleWithWebIdentity
+            Condition:
+              StringLike:
+                token.actions.githubusercontent.com:sub: !Sub 'repo:${GitHubOrg}/${RepositoryName}:ref:refs/heads/release'
+
+  LiteralStarUnderStringEquals:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Statement:
+          - Effect: Allow
+            Principal:
+              Federated: !Ref GitHubOidcProvider
+            Action: sts:AssumeRoleWithWebIdentity
+            Condition:
+              StringEquals:
+                token.actions.githubusercontent.com:sub: repo:example-org/example-repo:*
+
+  ExactSubjectAndWildcardInSameStatement:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Statement:
+          - Effect: Allow
+            Principal:
+              Federated: !Ref GitHubOidcProvider
+            Action: sts:AssumeRoleWithWebIdentity
+            Condition:
+              StringEquals:
+                token.actions.githubusercontent.com:sub: repo:example-org/example-repo:ref:refs/heads/release
+              StringLike:
+                token.actions.githubusercontent.com:sub: repo:example-org/example-repo:*
+
+  UnresolvedSubject:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Statement:
+          - Effect: Allow
+            Principal:
+              Federated: !Ref GitHubOidcProvider
+            Action: sts:AssumeRoleWithWebIdentity
+            Condition:
+              StringLike:
+                token.actions.githubusercontent.com:sub:
+                  - !Ref SubjectPattern
+                  - !Sub 'repo:${GitHubOrg}/${RepositoryName}:${Context}'
+                  - !Sub ['repo:example-org/example-repo:${Context}', {Context: !Ref Context}]
+                  - !Sub '${!Literal}'
+                  - !Join ['', !Split [',', !Ref SubjectPattern]]
+                  - !Select [0, [!Ref SubjectPattern]]
+                  - !Sub [!Ref SubjectPattern, {}]
+                  - !Join ['*', ['repo:example-org/example-repo:ref:refs/heads/release']] # a single part never gets the delimiter
+                  - !Join ['*', !Ref SubjectPattern]
+
+  UnresolvedCondition:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Statement:
+          - Effect: Allow
+            Principal:
+              Federated: !Ref GitHubOidcProvider
+            Action: sts:AssumeRoleWithWebIdentity
+            Condition: !If
+              - IsTest
+              - StringLike:
+                  token.actions.githubusercontent.com:sub: repo:example-org/example-repo:*
+              - !Ref AWS::NoValue
+
+  DenyStatement:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Statement:
+          - Effect: Deny
+            Principal:
+              Federated: !Ref GitHubOidcProvider
+            Action: sts:AssumeRoleWithWebIdentity
+            Condition:
+              StringLike:
+                token.actions.githubusercontent.com:sub: repo:example-org/example-repo:*
+
+  NegatedOperator:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Statement:
+          - Effect: Allow
+            Principal:
+              Federated: !Ref GitHubOidcProvider
+            Action: sts:AssumeRoleWithWebIdentity
+            Condition:
+              StringEquals:
+                token.actions.githubusercontent.com:aud: sts.amazonaws.com
+              StringNotLike:
+                token.actions.githubusercontent.com:sub: repo:example-org/example-repo:*
+
+  OtherAction:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Statement:
+          - Effect: Allow
+            Principal:
+              Federated: !Ref GitHubOidcProvider
+            Action: sts:AssumeRole
+            Condition:
+              StringLike:
+                token.actions.githubusercontent.com:sub: repo:example-org/example-repo:*
+
+  ServicePrincipal:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: lambda.amazonaws.com
+            Action: sts:AssumeRoleWithWebIdentity
+            Condition:
+              StringLike:
+                token.actions.githubusercontent.com:sub: repo:example-org/example-repo:*
+
+  OtherProvider:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Statement:
+          - Effect: Allow
+            Principal:
+              Federated: arn:aws:iam::111122223333:oidc-provider/oidc.example.com
+            Action: sts:AssumeRoleWithWebIdentity
+            Condition:
+              StringLike:
+                oidc.example.com:sub: system:serviceaccount:*
+
+  MissingCondition:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Statement:
+          - Effect: Allow
+            Principal:
+              Federated: !Ref GitHubOidcProvider
+            Action: sts:AssumeRoleWithWebIdentity
+
+  MissingAction:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Statement:
+          - Effect: Allow
+            Principal:
+              Federated: !Ref GitHubOidcProvider
+            Condition:
+              StringLike:
+                token.actions.githubusercontent.com:sub: repo:example-org/example-repo:*
+
+  ManagedPolicyIsNotATrustPolicy:
+    Type: AWS::IAM::ManagedPolicy
+    Properties:
+      PolicyDocument:
+        Statement:
+          - Effect: Allow
+            Principal:
+              Federated: !Ref GitHubOidcProvider
+            Action: sts:AssumeRoleWithWebIdentity
+            Condition:
+              StringLike:
+                token.actions.githubusercontent.com:sub: repo:example-org/example-repo:*
+
+  RoleWithoutProperties:
+    Type: AWS::IAM::Role
+
+  RoleWithoutTrustPolicy:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: example-role
