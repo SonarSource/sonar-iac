@@ -23,8 +23,9 @@ import org.sonar.api.batch.sensor.SensorContext;
 
 /**
  * Provides the {@value HelmEvaluator#HELM_FOR_IAC_EXECUTABLE} executable of the host for {@link HelmEvaluator}.
- * {@link org.sonar.iac.kubernetes.plugin.KubernetesExtension} registers {@link FetchingHelmExecutableProvider} on the
- * scanners that can download static resources, and {@link ClasspathHelmExecutableProvider} elsewhere.
+ * From plugin API 14.2, {@link org.sonar.iac.kubernetes.plugin.KubernetesExtension} registers {@link FetchingHelmExecutableProvider}
+ * on the scanners and {@link SonarLintHelmExecutableProvider} in SonarQube for IDE, which can download static resources; before,
+ * it registers {@link ClasspathHelmExecutableProvider}.
  */
 public interface HelmExecutableProvider {
 

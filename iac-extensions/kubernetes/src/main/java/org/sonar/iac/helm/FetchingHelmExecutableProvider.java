@@ -116,8 +116,7 @@ public class FetchingHelmExecutableProvider implements HelmExecutableProvider {
     } catch (RuntimeException e) {
       // ResourceFetcher is a beta API whose implementations report failures differently, e.g. SonarQube Server reports an HTTP 4xx
       // response with a MessageException. No failure to download must fail the analysis.
-      LOG.info("Cannot download {}: {}", resource, e.getMessage());
-      LOG.debug("Download failure of {}", resource, e);
+      logDownloadFailure(resource, e);
       return Optional.empty();
     }
     var binary = directory.resolve(HELM_FOR_IAC_EXECUTABLE + "-" + platform);
@@ -127,6 +126,14 @@ public class FetchingHelmExecutableProvider implements HelmExecutableProvider {
     }
     LOG.debug("Using {} downloaded from the static resources of the plugin", binary);
     return Optional.of(executableCopyIfNeeded(binary, workingDir));
+  }
+
+  /**
+   * Logs why {@code resource} cannot be downloaded, before the executable is taken from the plugin JAR.
+   */
+  protected void logDownloadFailure(String resource, RuntimeException e) {
+    LOG.info("Cannot download {}: {}", resource, e.getMessage());
+    LOG.debug("Download failure of {}", resource, e);
   }
 
   /**

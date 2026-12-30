@@ -139,39 +139,44 @@ public class LocationImpl implements Location {
     }
 
     var matcher = LINE_PATTERN.matcher(sourceCode);
-    var lineCounter = 1;
-    var positionCounter = 0;
-
-    var lineContent = "";
-    var newLine = "";
-    var foundLineNumber = false;
-    while (matcher.find()) {
-      lineContent = matcher.group(LINE_CONTENT_GROUP);
-      newLine = matcher.group(NEW_LINE_GROUP);
-      if (lineContent.isEmpty() && newLine.isEmpty()) {
-        break;
-      }
-      var newPositionCounter = positionCounter + lineContent.length() + newLine.length();
-      if (newPositionCounter > position) {
-        foundLineNumber = true;
-        break;
-      }
-      if (newPositionCounter == position) {
-        if (!newLine.isEmpty()) {
-          lineCounter++;
-          positionCounter = newPositionCounter;
-        }
-        foundLineNumber = true;
-        break;
-      }
-      lineCounter++;
-      positionCounter = newPositionCounter;
-    }
-    if (!foundLineNumber) {
+    var result = findLineForPosition(matcher, position);
+    if (!result.found()) {
       var message = String.format("The position %s is too big for text length %s", position, sourceCode.length());
       throw new IllegalArgumentException(message);
     }
 
-    return new TextPointer(lineCounter, position - positionCounter);
+    return new TextPointer(result.lineCounter(), position - result.positionCounter());
+  }
+
+  private static LineSearchResult findLineForPosition(Matcher matcher, int position) {
+    var lineCounter = 1;
+    var positionCounter = 0;
+
+    while (matcher.find()) {
+      var lineContent = matcher.group(LINE_CONTENT_GROUP);
+      var newLine = matcher.group(NEW_LINE_GROUP);
+      if (lineContent.isEmpty() && newLine.isEmpty()) {
+        break;
+      }
+
+      var newPositionCounter = positionCounter + lineContent.length() + newLine.length();
+      if (newPositionCounter >= position) {
+        return lineForReachedPosition(lineCounter, positionCounter, newPositionCounter, position, newLine);
+      }
+
+      lineCounter++;
+      positionCounter = newPositionCounter;
+    }
+    return new LineSearchResult(lineCounter, positionCounter, false);
+  }
+
+  private static LineSearchResult lineForReachedPosition(int lineCounter, int positionCounter, int newPositionCounter, int position, String newLine) {
+    if (newPositionCounter == position && !newLine.isEmpty()) {
+      return new LineSearchResult(lineCounter + 1, newPositionCounter, true);
+    }
+    return new LineSearchResult(lineCounter, positionCounter, true);
+  }
+
+  private record LineSearchResult(int lineCounter, int positionCounter, boolean found) {
   }
 }

@@ -22,6 +22,7 @@ import org.sonar.iac.common.checks.ParsingErrorCheck;
 import org.sonar.iac.common.checks.ToDoCommentCheck;
 import org.sonar.iac.terraform.checks.aws.AwsTagNameCheck;
 import org.sonar.iac.terraform.checks.aws.AwsTagNameConventionCheck;
+import org.sonar.iac.terraform.checks.aws.GitHubOidcTrustCheck;
 import org.sonar.iac.terraform.checks.azure.AnonymousAccessToResourceCheck;
 import org.sonar.iac.terraform.checks.azure.CertificateBasedAuthenticationCheck;
 import org.sonar.iac.terraform.checks.azure.HighPrivilegedRoleCheck;
@@ -70,6 +71,7 @@ public class TerraformCheckList {
       DisabledDBEncryptionCheck.class,
       DisabledLoggingCheck.class,
       DisabledSNSTopicEncryptionCheck.class,
+      GitHubOidcTrustCheck.class,
       PrivilegeEscalationCheck.class,
       PrivilegePolicyCheck.class,
       PubliclyAccessibleDatabaseCheck.class,

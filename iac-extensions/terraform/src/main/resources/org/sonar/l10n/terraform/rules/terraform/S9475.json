@@ -1,0 +1,29 @@
+{
+  "title": "GitHub Actions OIDC trusts should restrict execution contexts",
+  "type": "VULNERABILITY",
+  "status": "ready",
+  "quickfix": "unknown",
+  "remediation": {
+    "func": "Constant\/Issue",
+    "constantCost": "1h"
+  },
+  "tags": [
+    "aws",
+    "cwe"
+  ],
+  "defaultSeverity": "Major",
+  "ruleSpecification": "RSPEC-9475",
+  "sqKey": "S9475",
+  "scope": "Main",
+  "code": {
+    "impacts": {
+      "SECURITY": "MEDIUM"
+    },
+    "attribute": "TRUSTWORTHY"
+  },
+  "securityStandards": {
+    "CWE": [
+      732
+    ]
+  }
+}

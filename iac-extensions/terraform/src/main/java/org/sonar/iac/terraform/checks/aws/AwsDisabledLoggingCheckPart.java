@@ -61,6 +61,7 @@ public class AwsDisabledLoggingCheckPart extends AbstractNewCrossResourceCheck {
 
   private static final Version AWS_V_4 = Version.create(4, 0);
   private static final String LOGGING = "logging";
+  private static final String ENABLED = "enabled";
 
   private Map<String, List<BlockTree>> typeToTree = new HashMap<>();
   private Map<String, BlockTree> iamPolicyDocuments = new HashMap<>();
@@ -112,7 +113,7 @@ public class AwsDisabledLoggingCheckPart extends AbstractNewCrossResourceCheck {
       Stream<AttributeSymbol> logSettings = Stream.of("cloudwatch_logs", "firehose", "s3")
         .map(brokerLogs::block)
         .filter(ContextualTree::isPresent)
-        .map(l -> l.attribute("enabled"));
+        .map(l -> l.attribute(ENABLED));
 
       if (logSettings.noneMatch(l -> l.is(isFalse().negate()))) {
         brokerLogs.report(String.format(MESSAGE_OMITTING, "cloudwatch_logs\", \"firehose\" or \"s3"));
@@ -165,7 +166,7 @@ public class AwsDisabledLoggingCheckPart extends AbstractNewCrossResourceCheck {
     register(Set.of("aws_opensearch_domain", "aws_elasticsearch_domain"), resource -> resource.blocks("log_publishing_options")
       .filter(block -> block.attribute("log_type").is(notEqualTo("AUDIT_LOGS").negate()))
       .findFirst()
-      .ifPresentOrElse(auditLog -> auditLog.attribute("enabled").reportIf(isFalse(), MESSAGE),
+      .ifPresentOrElse(auditLog -> auditLog.attribute(ENABLED).reportIf(isFalse(), MESSAGE),
         () -> resource.report(String.format(MESSAGE_OMITTING, "log_publishing_options\" of type \"AUDIT_LOGS"))));
 
     // https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/cloudfront_distribution
@@ -175,14 +176,14 @@ public class AwsDisabledLoggingCheckPart extends AbstractNewCrossResourceCheck {
     // https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/lb
     register("aws_lb", resource -> resource.block("access_logs")
       .reportIfAbsent(MESSAGE_OMITTING)
-      .attribute("enabled")
+      .attribute(ENABLED)
       .reportIf(isFalse(), MESSAGE)
       .reportIfAbsent(MESSAGE));
 
     // https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/elb
     register("aws_elb", resource -> resource.block("access_logs")
       .reportIfAbsent(MESSAGE_OMITTING)
-      .attribute("enabled")
+      .attribute(ENABLED)
       .reportIf(isFalse(), MESSAGE));
   }
 

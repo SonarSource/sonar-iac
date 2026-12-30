@@ -30,8 +30,8 @@ import org.sonarsource.api.sonarlint.SonarLintSide;
 import static org.sonar.iac.helm.HelmEvaluator.HELM_FOR_IAC_EXECUTABLE;
 
 /**
- * Extracts the executable of the host from the plugin JAR, where the plugin is not packaged as a ZIP or the runtime does not
- * download its static resources: SonarQube for IDE, and the products before plugin API 14.2.
+ * Extracts the executable of the host from the plugin JAR, where the runtime does not download the static resources of plugins:
+ * the products and SonarQube for IDE before plugin API 14.2.
  */
 @ScannerSide
 @SonarLintSide(lifespan = SonarLintSide.INSTANCE)

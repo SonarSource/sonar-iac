@@ -41,6 +41,8 @@ import static org.sonar.iac.common.yaml.tree.YamlTreeMetadata.Builder.tag;
 
 public class CloudformationConverter extends YamlConverter {
 
+  private static final String FUNCTION_CALL = "FUNCTION_CALL";
+
   @Override
   public YamlTree convertMapping(MappingNode mappingNode) {
     List<TupleTree> elements = new ArrayList<>();
@@ -64,14 +66,14 @@ public class CloudformationConverter extends YamlConverter {
   private FunctionCallTreeImpl convertTupleToFunctionCall(ScalarNode functionNameNode, Node argumentList) {
     return fullStyleFunctionName(functionNameNode.getValue()).map(functionName -> {
       List<YamlTree> arguments = new ArrayList<>();
-      if (argumentList instanceof SequenceNode) {
-        for (Node elementNode : ((SequenceNode) argumentList).getValue()) {
+      if (argumentList instanceof SequenceNode sequenceNode) {
+        for (Node elementNode : sequenceNode.getValue()) {
           arguments.add(convert(elementNode));
         }
       } else {
         arguments.add(convert(argumentList));
       }
-      return new FunctionCallTreeImpl(functionName, FunctionCallTree.Style.FULL, arguments, YamlTreeMetadata.fromNodes("FUNCTION_CALL", functionNameNode, argumentList));
+      return new FunctionCallTreeImpl(functionName, FunctionCallTree.Style.FULL, arguments, YamlTreeMetadata.fromNodes(FUNCTION_CALL, functionNameNode, argumentList));
     }).orElse(null);
   }
 
@@ -102,14 +104,14 @@ public class CloudformationConverter extends YamlConverter {
   @Nullable
   private static FunctionCallTree convertSequenceToFunctionCall(SequenceNode functionNode, List<YamlTree> arguments) {
     return shortStyleFunctionName(functionNode)
-      .map(functionName -> new FunctionCallTreeImpl(functionName, FunctionCallTree.Style.SHORT, arguments, YamlTreeMetadata.fromNode("FUNCTION_CALL", functionNode))).orElse(null);
+      .map(functionName -> new FunctionCallTreeImpl(functionName, FunctionCallTree.Style.SHORT, arguments, YamlTreeMetadata.fromNode(FUNCTION_CALL, functionNode))).orElse(null);
   }
 
   @Nullable
   private static FunctionCallTree convertScalarToFunctionCall(ScalarNode scalarNode) {
     return shortStyleFunctionName(scalarNode).map(functionName -> {
       var argument = new ScalarTreeImpl(scalarNode.getValue(), ScalarTree.Style.OTHER, YamlTreeMetadata.fromNode(Tag.STR.getValue(), scalarNode));
-      return new FunctionCallTreeImpl(functionName, FunctionCallTree.Style.SHORT, List.of(argument), YamlTreeMetadata.fromNode("FUNCTION_CALL", scalarNode));
+      return new FunctionCallTreeImpl(functionName, FunctionCallTree.Style.SHORT, List.of(argument), YamlTreeMetadata.fromNode(FUNCTION_CALL, scalarNode));
     }).orElse(null);
   }
 

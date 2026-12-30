@@ -39,6 +39,7 @@ public class ShortLogRetentionCheck extends AbstractNewResourceCheck {
   private static final String OMITTING_MESSAGE_FORMAT = "Omitting \"%s\" results in a short log retention duration. Make sure it is safe here.";
   private static final int FALLBACK_DEFAULT = 30;
   private static final int MIN_DEFAULT = 14;
+  private static final String RETENTION_IN_DAYS = "retention_in_days";
 
   @RuleProperty(
     key = "minimum_log_retention_days",
@@ -103,13 +104,13 @@ public class ShortLogRetentionCheck extends AbstractNewResourceCheck {
         .attribute("retention_days")
         .reportIf(lessThanMinimumButNotZero(), SHORT_RETENTION_MESSAGE));
 
-    register("aws_cloudwatch_log_group", resource -> resource.attribute("retention_in_days")
+    register("aws_cloudwatch_log_group", resource -> resource.attribute(RETENTION_IN_DAYS)
       .reportIf(lessThan(minimumLogRetentionDays), SHORT_RETENTION_MESSAGE)
-      .reportIfAbsent(OMITTING_MESSAGE_FORMAT.formatted("retention_in_days")));
+      .reportIfAbsent(OMITTING_MESSAGE_FORMAT.formatted(RETENTION_IN_DAYS)));
   }
 
   private void checkRetentionInDays(BlockSymbol block) {
-    block.attribute("retention_in_days")
+    block.attribute(RETENTION_IN_DAYS)
       .reportIf(lessThanMinimumButNotZero(), SHORT_RETENTION_MESSAGE);
   }
 

@@ -77,15 +77,12 @@ public class TextRange {
     while (matcher.find()) {
       var lineContent = matcher.group("lineContent");
       var newLine = matcher.group("newLine");
-      if (lineContent.isEmpty() && newLine.isEmpty()) {
-        if (lineCounter == end.line() && !previousNewLine.isEmpty()) {
-          // the content ends with new line, so it's ok to have a position after last new line character
-          foundEndLine = true;
-        }
-        break;
-      }
-      if (lineCounter == end.line()) {
-        foundEndLine = true;
+      var isLastEmptyMatch = lineContent.isEmpty() && newLine.isEmpty();
+      var isEndLine = lineCounter == end.line();
+      if (isLastEmptyMatch || isEndLine) {
+        // if the content ends with a new line, it's ok to have a position after the last new line character
+        var contentEndsWithNewLine = !previousNewLine.isEmpty();
+        foundEndLine = isEndLine && (!isLastEmptyMatch || contentEndsWithNewLine);
         break;
       }
       lineCounter++;

@@ -61,11 +61,10 @@ public class ElementsOrderResourceCheckBicep extends AbstractElementsOrderResour
     var prevIndex = 0;
     for (Decorator decorator : resourceDeclaration.decorators()) {
       var valueAndHighlight = toValueAndHighlight(decorator);
-      if (valueAndHighlight == null) {
-        continue;
-      }
-      var index = DECORATORS_ORDER.getOrDefault(valueAndHighlight.value, ElementOrders.DEFAULT_ORDER_FOR_UNKNOWN_PROPERTY);
-      if (index < prevIndex) {
+      var index = valueAndHighlight == null
+        ? prevIndex
+        : DECORATORS_ORDER.getOrDefault(valueAndHighlight.value, ElementOrders.DEFAULT_ORDER_FOR_UNKNOWN_PROPERTY);
+      if (valueAndHighlight != null && index < prevIndex) {
         var textRange = TextRanges.merge(
           decorator.keyword().textRange(),
           valueAndHighlight.highlight);
