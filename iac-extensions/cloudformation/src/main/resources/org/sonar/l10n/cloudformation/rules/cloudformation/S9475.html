@@ -4,47 +4,28 @@ trust policy determines which tokens AWS accepts. Restricting the token subject 
 contexts that can assume the role. For example, <code>repo:example-org/example-repo:*</code> can match subjects for branches, tags, pull requests, and
 environments in that repository.</p>
 <p>An attacker who can cause a matching workflow to run could obtain the role’s permissions. The impact depends on those permissions and on GitHub
-controls that a CloudFormation template cannot establish. An environment subject alone does not establish that deployment branches, reviewers, or
-other environment protections are configured. A trust that accepts unintended execution contexts can grant AWS role permissions to workflows outside
-the intended deployment boundary. A finding does not establish that the role has been exploited, and controls outside the template can affect the
+controls that the trust policy cannot establish. An environment subject alone does not establish that deployment branches, reviewers, or other
+environment protections are configured. A trust that accepts unintended execution contexts can grant AWS role permissions to workflows outside the
+intended deployment boundary. A finding does not establish that the role has been exploited, and controls outside the trust policy can affect the
 actual risk.</p>
 <h2>How to fix it</h2>
 <p>Restrict both the repository and the execution context to the smallest required set. For a deployment from a specific branch, require its complete
 subject with <code>StringEquals</code>. For an environment-based deployment, review the environment’s deployment branch rules, required reviewers, and
 bypass permissions in GitHub. An environment name such as <code>production</code> does not prove that these protections exist.</p>
-<p>For example, this trust policy allows only workflows that use the <code>release</code> environment to assume the role. To see which branches and
-tags can deploy to that environment, check its deployment protection rules in GitHub.</p>
-<pre>
-AWSTemplateFormatVersion: '2010-09-09'
-Resources:
-  DeploymentRole:
-    Type: AWS::IAM::Role
-    Properties:
-      AssumeRolePolicyDocument:
-        Version: '2012-10-17'
-        Statement:
-          - Effect: Allow
-            Principal:
-              Federated: !Sub 'arn:${AWS::Partition}:iam::${AWS::AccountId}:oidc-provider/token.actions.githubusercontent.com'
-            Action: sts:AssumeRoleWithWebIdentity
-            Condition:
-              StringEquals:
-                token.actions.githubusercontent.com:aud: sts.amazonaws.com
-                token.actions.githubusercontent.com:sub: 'repo:example-org/example-repo:environment:release'
-</pre>
-<p>Use an audience accepted by the OIDC provider, normally <code>sts.amazonaws.com</code> for the AWS STS action. Review the provider’s
-<code>ClientIdList</code> together with the trust policy. The absence of a role-level audience condition alone does not prove that the provider
-accepts arbitrary audiences.</p>
+<p>Use an audience accepted by the OIDC provider, normally <code>sts.amazonaws.com</code> for the AWS STS action. Review the client ID list of the
+OIDC provider together with the trust policy. The absence of a role-level audience condition alone does not prove that the provider accepts arbitrary
+audiences.</p>
 <p>Only use condition keys that AWS IAM supports for the provider. For GitHub, AWS IAM also maps claims such as <code>ref</code>,
 <code>environment</code>, <code>job_workflow_ref</code> and <code>repository_id</code> to condition keys, for example
 <code>token.actions.githubusercontent.com:ref</code>. These keys can only be used in the role trust policy, where they can restrict the role further
-in addition to the <code>sub</code> condition. Prefer immutable identifiers such as <code>repository_id</code> and <code>repository_owner_id</code> to
-names: a repository or organization name that is freed can be claimed by another account. When using a customized subject, verify the emitted subject
-format and match the complete required value.</p>
+in addition to the <code>sub</code> condition. They do not replace it: the issue remains until the <code>sub</code> value itself is restricted. Prefer
+immutable identifiers such as <code>repository_id</code> and <code>repository_owner_id</code> to names: a repository or organization name that is
+freed can be claimed by another account. When using a customized subject, verify the emitted subject format and match the complete required value.</p>
 <p>Apply least privilege to the role’s permissions. Review deployment requirements before changing a trust policy: tightening it can interrupt
 legitimate workflows. Do not apply an automatic trust-policy rewrite.</p>
-<h3>Noncompliant code example</h3>
-<p>This role accepts any execution context with a matching subject in the repository:</p>
+<h3>Code examples</h3>
+<h4>Noncompliant code example</h4>
+<p>The <code>*</code> wildcard accepts every subject in the repository:</p>
 <pre data-diff-id="1" data-diff-type="noncompliant">
 AWSTemplateFormatVersion: '2010-09-09'
 Resources:
@@ -64,11 +45,9 @@ Resources:
               StringLike:
                 token.actions.githubusercontent.com:sub: 'repo:example-org/example-repo:*' # Noncompliant
 </pre>
-<p>The provider referenced in these examples must already exist in the account. The role’s permission policies are omitted because the trust boundary
-must be restricted independently of the permissions granted.</p>
-<h3>Compliant solution</h3>
-<p>This trust requires the subject for one explicitly named branch in one repository. It demonstrates an execution-context restriction, not a
-guarantee that the branch or workflow is secure. Protect the branch and review workflows and role permissions separately.</p>
+<h4>Compliant solution</h4>
+<p>This trust policy accepts only the subject of the <code>release</code> branch. It does not make that branch or its workflows secure: protect the
+branch and review its workflows separately.</p>
 <pre data-diff-id="1" data-diff-type="compliant">
 AWSTemplateFormatVersion: '2010-09-09'
 Resources:
@@ -87,6 +66,9 @@ Resources:
                 token.actions.githubusercontent.com:aud: sts.amazonaws.com
                 token.actions.githubusercontent.com:sub: 'repo:example-org/example-repo:ref:refs/heads/release'
 </pre>
+<p>The provider referenced in these examples must already exist in the account. The examples leave out the role’s permissions policies. The trust
+policy decides who can assume the role and the permissions policies decide what it can do, so restrict each of them on its own: see <a
+href="https://docs.aws.amazon.com/IAM/latest/UserGuide/id_roles.html#id_roles_terms-and-concepts">AWS IAM - Roles terms and concepts</a>.</p>
 <h2>Resources</h2>
 <ul>
   <li><a href="https://docs.aws.amazon.com/IAM/latest/UserGuide/id_roles_providers_create_oidc.html">AWS IAM - Create an OpenID Connect identity

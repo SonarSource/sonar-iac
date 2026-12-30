@@ -231,6 +231,49 @@ Resources:
                   - repo:example-org/example-repo:ref:refs/heads/release-${*} # Noncompliant
                   - !Sub 'repo:${GitHubOrg}/example-repo:ref:refs/heads/release-${!?}' # Noncompliant
 
+  # Only Fn::Sub turns "${!" into "${", so elsewhere IAM receives "${!*}", which is not one of its escapes
+  SubEscapeSyntaxOutsideSubTemplate:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Federated: !Ref GitHubOidcProvider
+            Action: sts:AssumeRoleWithWebIdentity
+            Condition:
+              StringLike:
+                token.actions.githubusercontent.com:sub:
+                  - repo:example-org/example-repo:ref:refs/heads/release-${!*} # Noncompliant
+                  - !Sub ['repo:example-org/example-repo:ref:refs/heads/${Branch}', {Branch: 'release-${!*}'}] # Noncompliant
+                  - !Join ['', ['repo:example-org/example-repo:ref:refs/heads/release-', '${!?}']] # Noncompliant
+
+  # A github.com token has no key of another issuer, so IfExists and ForAllValues pass and only the wildcard applies
+  ExactSubjectOnAnotherIssuerKey:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Statement:
+          - Effect: Allow
+            Principal:
+              Federated: !Ref GitHubOidcProvider
+            Action: sts:AssumeRoleWithWebIdentity
+            Condition:
+              StringEqualsIfExists:
+                ghes.example.com/_services/token:sub: repo:example-org/example-repo:ref:refs/heads/release
+              StringLike:
+                token.actions.githubusercontent.com:sub: repo:example-org/example-repo:* # Noncompliant
+          - Effect: Allow
+            Principal:
+              Federated: !Ref GitHubOidcProvider
+            Action: sts:AssumeRoleWithWebIdentity
+            Condition:
+              ForAllValues:StringEquals:
+                token.actions.githubusercontent.com/example-enterprise:sub: repo:example-org/example-repo:ref:refs/heads/release
+              StringLike:
+                token.actions.githubusercontent.com:sub: repo:example-org/example-repo:* # Noncompliant
+
   # ---- Compliant ----
 
   IamEscapesWithPolicyVariables:
@@ -251,6 +294,8 @@ Resources:
                   - repo:example-org/example-repo:ref:refs/heads/release-${$}
                   - !Sub 'repo:${GitHubOrg}/example-repo:ref:refs/heads/release-${!*}'
                   - !Sub ['repo:example-org/example-repo:ref:refs/heads/${Branch}', {Branch: 'release-${?}'}]
+                  - !Sub 'repo:${GitHubOrg}/example-repo:ref:refs/heads/release-${!$}'
+                  - !Join ['', ['repo:example-org/example-repo:ref:refs/heads/release-', '${*}']]
 
   ExactSubjectWithOtherExactOperators:
     Type: AWS::IAM::Role
