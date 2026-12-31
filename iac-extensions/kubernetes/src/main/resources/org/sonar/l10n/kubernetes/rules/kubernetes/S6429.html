@@ -4,10 +4,11 @@ socket into a container allows the container to control the Docker daemon of the
 containers, access other running containers, and mount the host filesystem — resulting in full control over the entire system.</p>
 <h3>What is the potential impact?</h3>
 <p>A compromised or rogue container with access to the Docker socket can control the host’s Docker daemon, giving an attacker full access to the host
-system. This can endanger the integrity of the entire Kubernetes cluster.</p>
+system.</p>
+<p>This can endanger the integrity of the entire Kubernetes cluster.</p>
 <h2>How to fix it</h2>
-<p>Never mount the Docker socket (<code>/var/run/docker.sock</code>) as a volume in a container. If container management is required from within a
-pod, use the Kubernetes API instead.</p>
+<p>Do not mount the Docker socket into a container. If a workload needs to manage other workloads, let it use the Kubernetes API through a service
+account instead. Grant the service account only the permissions it needs.</p>
 <h3>Code examples</h3>
 <p>The following code mounts the Docker socket into a container, giving it full control over the host’s Docker daemon.</p>
 <h4>Noncompliant code example</h4>
@@ -15,16 +16,16 @@ pod, use the Kubernetes API instead.</p>
 apiVersion: v1
 kind: Pod
 metadata:
-  name: test
+  name: deployer
 spec:
   containers:
-  - image: k8s.gcr.io/test-webserver
-    name: test-container
+  - image: deployer:1.0
+    name: deployer
     volumeMounts:
     - mountPath: /var/run/docker.sock
-      name: test-volume
+      name: docker-socket
   volumes:
-  - name: test-volume
+  - name: docker-socket
     hostPath:
       path: /var/run/docker.sock # Noncompliant
       type: Socket
@@ -34,16 +35,20 @@ spec:
 apiVersion: v1
 kind: Pod
 metadata:
-  name: test
+  name: deployer
 spec:
+  serviceAccountName: deployer
   containers:
-  - image: k8s.gcr.io/test-webserver
-    name: test-container
+  - image: deployer:1.0
+    name: deployer
 </pre>
 <h2>Resources</h2>
 <h3>Documentation</h3>
 <ul>
   <li><a href="https://kubernetes.io/docs/concepts/storage/volumes/#hostpath">Kubernetes Documentation</a> - Volumes</li>
+  <li><a href="https://kubernetes.io/docs/tasks/run-application/access-api-from-pod/">Kubernetes Documentation</a> - Accessing the Kubernetes API from
+  a Pod</li>
+  <li><a href="https://kubernetes.io/docs/reference/access-authn-authz/rbac/">Kubernetes Documentation</a> - Using RBAC Authorization</li>
   <li><a href="https://docs.docker.com/reference/cli/dockerd/#daemon-socket-option">Docker Documentation</a> - Daemon socket option</li>
 </ul>
 <h3>Standards</h3>
